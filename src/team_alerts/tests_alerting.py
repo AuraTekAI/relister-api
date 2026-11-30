@@ -70,6 +70,106 @@ class AlertingTests(TestCase):
         self.assertTrue(alerting.resolve_alert('infra:redis'))  # nothing open → no email
         self.assertEqual(email.call_count, 2)
 
+    # ── hysteresis (flapping) ───────────────────────────────────────────────
+    def _at(self, when):
+        return mock.patch.object(alerting.timezone, 'now', return_value=when)
+
+    def test_flapping_check_sends_one_alert_and_one_resolved(self):
+        email = self._email()
+        t0 = timezone.now()
+        m = timedelta(minutes=1)
+        with override_settings(ALERT_RESOLVE_GRACE_MINUTES=10):
+            with self._at(t0):
+                self.assertEqual(alerting.raise_alert('k', 'team', '[ALERT] flappy', 'b'), 'sent')
+            with self._at(t0 + 3 * m):
+                self.assertFalse(alerting.resolve_alert('k', note='ok'))  # deferred, still open
+            self.assertIn('k', alerting.open_alerts())
+            with self._at(t0 + 6 * m):
+                self.assertEqual(alerting.raise_alert('k', 'team', '[ALERT] flappy', 'b'), 'suppressed')
+            with self._at(t0 + 9 * m):
+                self.assertFalse(alerting.resolve_alert('k', note='ok'))  # 3 min since last raise
+            self.assertEqual(email.call_count, 1)  # only the first [ALERT] so far
+            with self._at(t0 + 17 * m):
+                self.assertTrue(alerting.resolve_alert('k', note='ok for good'))  # 11 min since last raise
+        self.assertEqual(email.call_count, 2)
+        self.assertEqual(email.call_args.kwargs['subject'], '[RESOLVED] flappy')
+        self.assertEqual(alerting.open_alerts(), {})
+
+    def test_daily_check_resolves_on_its_first_good_run(self):
+        email = self._email()
+        t0 = timezone.now()
+        with override_settings(ALERT_RESOLVE_GRACE_MINUTES=10):
+            with self._at(t0):
+                alerting.raise_alert('gumtree:dealer:1', 'kaz', '[ALERT] dropped', 'b')
+            with self._at(t0 + timedelta(hours=24)):
+                self.assertTrue(alerting.resolve_alert('gumtree:dealer:1', note='back'))
+        self.assertEqual(email.call_count, 2)
+
+    def test_immediate_resolve_bypasses_grace(self):
+        email = self._email()
+        t0 = timezone.now()
+        with override_settings(ALERT_RESOLVE_GRACE_MINUTES=10):
+            with self._at(t0):
+                alerting.raise_alert('fb:checkpoint:7', 'kaz', '[ALERT] checkpoint', 'b')
+            with self._at(t0 + timedelta(minutes=1)):
+                self.assertTrue(alerting.resolve_alert('fb:checkpoint:7', note='extension says fixed', immediate=True))
+        self.assertEqual(email.call_count, 2)
+        self.assertEqual(alerting.open_alerts(), {})
+
+    def test_grace_zero_resolves_at_once(self):
+        email = self._email()
+        with override_settings(ALERT_RESOLVE_GRACE_MINUTES=0):
+            alerting.raise_alert('k', 'team', 's', 'b')
+            self.assertTrue(alerting.resolve_alert('k'))
+        self.assertEqual(email.call_count, 2)
+
+    # ── two workers at once ─────────────────────────────────────────────────
+    def test_two_workers_raising_together_send_once(self):
+        email = self._email()
+        inner = []
+
+        def other_worker_mid_send(*a, **kw):
+            # While this worker's email is in flight, another worker evaluates
+            # the same key: the state still has no open entry for it.
+            inner.append(alerting.raise_alert('k', 'team', '[ALERT] db', 'b'))
+            return 1
+        email.return_value.send.side_effect = other_worker_mid_send
+        self.assertEqual(alerting.raise_alert('k', 'team', '[ALERT] db', 'b'), 'sent')
+        self.assertEqual(inner, ['suppressed'])
+        self.assertEqual(email.call_count, 1)
+        self.assertEqual(alerting.open_alerts()['k'].get('subject'), '[ALERT] db')
+        with alerting._locked_state() as s:
+            self.assertEqual(s.get('sending'), {})  # claim released
+
+    def test_two_workers_resolving_together_send_once(self):
+        email = self._email()
+        alerting.raise_alert('k', 'team', '[ALERT] db', 'b')
+        inner = []
+
+        def other_worker_mid_send(*a, **kw):
+            inner.append(alerting.resolve_alert('k'))
+            return 1
+        email.return_value.send.side_effect = other_worker_mid_send
+        self.assertTrue(alerting.resolve_alert('k'))
+        self.assertEqual(inner, [False])
+        self.assertEqual(email.call_count, 2)  # [ALERT] + one [RESOLVED]
+        self.assertEqual(alerting.open_alerts(), {})
+
+    def test_stale_claim_from_a_dead_worker_does_not_block(self):
+        email = self._email()
+        with alerting._locked_state() as s:
+            s['sending'] = {'k': (timezone.now() - timedelta(minutes=10)).isoformat()}
+        self.assertEqual(alerting.raise_alert('k', 'team', 's', 'b'), 'sent')
+        self.assertEqual(email.call_count, 1)
+
+    def test_failed_send_releases_the_claim(self):
+        email = self._email(send_result=0)
+        self.assertEqual(alerting.raise_alert('k', 'team', 's', 'b'), 'failed')
+        with alerting._locked_state() as s:
+            self.assertEqual(s.get('sending'), {})
+        email.return_value.send.return_value = 1
+        self.assertEqual(alerting.raise_alert('k', 'team', 's', 'b'), 'sent')
+
     def test_reminder_only_after_configured_hours(self):
         email = self._email()
         alerting.raise_alert('k', 'kaz', '[ALERT] thing', 'b')

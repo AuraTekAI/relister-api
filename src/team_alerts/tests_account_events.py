@@ -38,6 +38,17 @@ class FacebookAccountEventTests(TestCase):
             r = self.client.post(self.url, data=body, format='json')
         return r, email_cls
 
+    def test_resolved_report_bypasses_the_resolve_grace(self):
+        # One-off event from the extension: with the 10-minute hysteresis a
+        # deferred resolve would never be retried, so it must be immediate.
+        self._post({'issue_type': 'checkpoint', 'status': 'detected'})
+        with override_settings(ALERT_RESOLVE_GRACE_MINUTES=10):
+            r, email = self._post({'issue_type': 'checkpoint', 'status': 'resolved'})
+        self.assertEqual(r.status_code, 201)
+        email.assert_called_once()
+        self.assertTrue(email.call_args.kwargs['subject'].startswith('[RESOLVED]'))
+        self.assertEqual(alerting.open_alerts(), {})
+
     def test_detected_stores_dealer_type_timestamp_and_alerts_kaz_once(self):
         r, email = self._post({
             'issue_type': 'checkpoint', 'status': 'detected', 'detected_at': '2026-11-20T01:02:03.456Z',

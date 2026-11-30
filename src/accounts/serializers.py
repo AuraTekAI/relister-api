@@ -104,6 +104,20 @@ class UserListSerializer(serializers.ModelSerializer):
                         'custom_domain_url': 'Invalid URL. Must be a full http(s) URL with a host.'
                     })
 
+        # Trial end date edge cases. An empty end date would never be expired by
+        # check_trial_expiry_task (and is_trial_active treats it as unlimited), so
+        # it is refused outright. An end date of today or earlier on an account
+        # that will be on trial is re-expired that night with a second expiry
+        # email, so a trial needs a date after today. Expiring an account
+        # explicitly (account_status=trial_expired) with today's date stays allowed.
+        if 'trial_end_date' in attrs:
+            end = attrs['trial_end_date']
+            if end is None:
+                raise serializers.ValidationError({'trial_end_date': 'Trial end date is required.'})
+            resulting_status = attrs.get('account_status', self.instance.account_status if self.instance else None)
+            if resulting_status == 'trial' and timezone.localtime(end).date() <= timezone.localdate():
+                raise serializers.ValidationError({'trial_end_date': 'Trial end date must be after today.'})
+
         return attrs
 
     def update(self, instance, validated_data):

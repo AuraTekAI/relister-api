@@ -571,6 +571,10 @@ TECH_SUPPORT_EMAIL = env('TECH_SUPPORT_EMAIL')
 #                 storage, scheduled tasks (and ZenRows credits)
 # support@autorelister.com.au is dropped automatically (Flashpost rejects it).
 ALERT_REMIND_HOURS = env.float('ALERT_REMIND_HOURS', default=24)
+# Hysteresis: [RESOLVED] goes out only once the issue has not been raised for
+# this long, so a check that flaps between runs sends one [ALERT], not a pair
+# of emails per run. 0 disables it.
+ALERT_RESOLVE_GRACE_MINUTES = env.float('ALERT_RESOLVE_GRACE_MINUTES', default=10)
 ALERT_STATE_FILE = env('ALERT_STATE_FILE', default=os.path.join(LOG_DIR, 'alert_state.json'))
 # Fallback transport for alerts ABOUT Flashpost (403 sending suspended, 422
 # recipient suppressed, network errors): Amazon SES in Kaz's AWS account.
@@ -654,6 +658,9 @@ FAILURE_SPIKE_STATE_FILE = env('FAILURE_SPIKE_STATE_FILE', default=os.path.join(
 # dealer returning 0 listings or fewer than this fraction of their previous run
 # is reported to KAZ_ONLY (failed fetches are skipped, never read as 0).
 GUMTREE_DROP_ALERT_RATIO = env.float('GUMTREE_DROP_ALERT_RATIO', default=0.5)
+# A dealer whose Gumtree fetch fails this many times in a row → one KAZ_ONLY
+# email, nothing more until a fetch succeeds again.
+GUMTREE_FETCH_FAIL_ALERT_AFTER = env.int('GUMTREE_FETCH_FAIL_ALERT_AFTER', default=2)
 
 # These monitors are not tasks.py modules, so tell Celery to import them.
 CELERY_IMPORTS = ('team_alerts.alerting', 'team_alerts.host_monitor', 'team_alerts.schedule_monitor', 'team_alerts.zenrows_monitor', 'team_alerts.failure_monitor', 'team_alerts.rds_monitor')

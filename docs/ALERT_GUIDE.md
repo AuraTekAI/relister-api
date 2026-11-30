@@ -19,10 +19,11 @@ Recipient lists are set in `.env`: `KAZ_ONLY` and `KAZ_AND_TEAM`
 | `[ALERT] Facebook account restricted — <dealer>` | Facebook shows none of the dealer's published cars; the account is locked or restricted. Publishing is paused. | Kaz → dealer: check the Facebook account, resolve the restriction. |
 | `[ALERT] Facebook security checkpoint — <dealer>` | Facebook sent the dealer to a security check / verification page. Nothing can be published until it is completed. | Kaz → dealer: complete the Facebook checkpoint, then click Check Again. |
 | `[ALERT] Logged out of Facebook — <dealer>` | The dealer's browser has no Facebook login. | Kaz → dealer: log in to Facebook in Chrome. |
+| `[ALERT] Gumtree check failing — <dealer>` | That dealer's Gumtree fetch has failed twice in a row (ZenRows/network/parse error), so their listings are not being synced. One email per dealer until a fetch succeeds. | Kaz: if it says 402, top up ZenRows. Otherwise tech team (Gumtree blocking, profile URL changed). |
 | `[ALERT] Gumtree listings dropped — <dealer>` | The 03:00/08:00 Gumtree check returned 0 listings, or under 50% of the previous run, for that dealer. A failed fetch is **not** counted as 0. | Kaz → dealer first (did they remove ads, change profile URL?). If the dealer changed nothing, tech team (Gumtree blocking). |
 | `[ALERT] Spike in publish / delete / Facebook form-fill failures` | Failures in the last hour are far above the 7-day normal. Several dealers = Facebook changed something; one dealer = that account. | Tech team if several dealers; Kaz → dealer if one. |
 | `[Action Required] Client has duplicate FB listings` | The extension found duplicate Marketplace listings for a dealer. | Kaz → dealer. |
-| `[Action Required] Client FB account needs verification` | The extension detected Facebook asking the dealer to verify. | Kaz → dealer. |
+| `[Action Required] Client FB account needs verification` | Legacy — no longer sent by current extension builds; the same event now arrives as `[ALERT] Facebook security checkpoint — <dealer>` above (one email, with a `[RESOLVED]`). | Kaz → dealer. |
 | `[Action Required] Client has listings older than 7 days` | Listings were not relisted on schedule. | Kaz → dealer (is the extension open?); tech team if it persists. |
 
 ## KAZ_AND_TEAM — platform and server issues
@@ -30,7 +31,8 @@ Recipient lists are set in `.env`: `KAZ_ONLY` and `KAZ_AND_TEAM`
 | Email subject starts with | What it means | Who acts |
 |---|---|---|
 | `[ALERT] Relister website is DOWN` / `Relister api is DOWN` | The public site or API failed 2 consecutive checks from outside the server. | Tech team, immediately. |
-| `[ALERT] Relister database is DOWN` / `Relister redis is DOWN` | The backend cannot reach PostgreSQL or Redis (2 consecutive checks). Publishing, syncs and logins fail. | Tech team, immediately. |
+| `[ALERT] Relister database is DOWN` | The backend cannot reach PostgreSQL (2 consecutive checks). Publishing, syncs and logins fail. | Tech team, immediately. |
+| `[ALERT] Relister redis is DOWN` | Redis failed 2 consecutive checks made from outside the server (Celery cannot run without it, so this one is sent by the external uptime cron through Amazon SES). Scheduled tasks, relisting and the other alerts are stopped until it is back. | Tech team, immediately. |
 | `[WARNING] Relister server disk 8x% full` | Disk at 80%+. | Tech team: free space soon. |
 | `[CRITICAL] Relister server disk 9x% full` | Disk at 90%+; the server can stop writing at 100%. | Tech team, immediately. |
 | `[ALERT] Relister server memory low` | Under 300 MB free for 10 minutes. | Tech team: check containers, restart if needed. |
@@ -45,4 +47,4 @@ Recipient lists are set in `.env`: `KAZ_ONLY` and `KAZ_AND_TEAM`
 | `[CRITICAL] ZenRows 402 — out of credits` | ZenRows refused a scraper request. Gumtree, custom-domain and image scraping are failing now. | Tech team / Kaz: top up ZenRows immediately. |
 | `[TEST] AutoRelister alert system is working` | Weekly proof that alert emails deliver. | Nobody. If it stops arriving on Mondays, tell the tech team. |
 | `[STILL FAILING] …` | The issue above has been open for 24 h+ without a fix. | Same as the original alert. |
-| `[RESOLVED] …` | The issue cleared on its own or was fixed. | Nobody. |
+| `[RESOLVED] …` | The issue cleared on its own or was fixed. Sent once the check has been healthy for 10 minutes (`ALERT_RESOLVE_GRACE_MINUTES`), so a check that flaps does not email on every run. | Nobody. |

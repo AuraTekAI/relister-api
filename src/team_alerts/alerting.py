@@ -29,6 +29,21 @@ report_flashpost_error), so Flashpost is never asked to report its own
 failure. An open alert remembers its transport so the [RESOLVED] email takes
 the same route.
 
+Hysteresis (ALERT_RESOLVE_GRACE_MINUTES, default 10): a [RESOLVED] email is
+only sent once the issue has not been raised for that long. A check that
+flaps fail/ok/fail on consecutive runs therefore produces one [ALERT] (and the
+24 h reminders), not an [ALERT]/[RESOLVED] pair per run; `resolve_alert`
+returns False ("deferred", still open) and the next healthy run sends it.
+Event-driven resolves (the extension reporting an issue fixed) pass
+`immediate=True` because nothing would call again later.
+
+Concurrency: the decision is made under the lock and the email is sent
+outside it (see raise_alert). So that two workers raising the same key at the
+same moment cannot both email, the sender records a per-key send claim in the
+state under the lock first; a second caller that finds a live claim (younger
+than _CLAIM_SECONDS) is suppressed. The claim is released after the send,
+whatever its outcome.
+
 State: a small JSON file (ALERT_STATE_FILE under LOG_DIR, guarded by a file
 lock) so it works while the database or Redis are the thing that is down.
 Containers do not share LOG_DIR unless a volume is mounted, so de-duplication
@@ -189,6 +204,31 @@ def _fmt(iso):
         return iso or 'unknown'
 
 
+# A send claim older than this is treated as abandoned (worker died mid-send).
+_CLAIM_SECONDS = 120
+
+
+def _claim(state, key, now):
+    """Record that this caller is about to email for `key`. False when another
+    worker holds a live claim — the caller must then send nothing."""
+    claims = state.setdefault('sending', {})
+    held = claims.get(key)
+    if held:
+        try:
+            age = (now - timezone.datetime.fromisoformat(held)).total_seconds()
+        except Exception:
+            age = _CLAIM_SECONDS
+        if 0 <= age < _CLAIM_SECONDS:
+            logger.info(f"alerting: '{key}' is being sent by another worker (claimed {age:.0f}s ago) — suppressed.")
+            return False
+    claims[key] = now.isoformat()
+    return True
+
+
+def _release(state, key):
+    state.setdefault('sending', {}).pop(key, None)
+
+
 # ── lifecycle ────────────────────────────────────────────────────────────────
 
 def raise_alert(key, group, subject, body, severity=None, transport='flashpost'):
@@ -203,32 +243,40 @@ def raise_alert(key, group, subject, body, severity=None, transport='flashpost')
     """
     now = timezone.now()
     remind_hours = float(_setting('ALERT_REMIND_HOURS', 24))
-    # Decide under the lock, send OUTSIDE it (a Flashpost failure during the
-    # send reports itself through raise_alert again — must not deadlock), then
-    # record under the lock again.
+    # Decide (and claim the send) under the lock, send OUTSIDE it (a Flashpost
+    # failure during the send reports itself through raise_alert again — must
+    # not deadlock), then record and release the claim under the lock again.
     with _locked_state() as state:
-        entry = dict(state.setdefault('open', {}).get(key) or {}) or None
-    if entry is None:
-        kind = 'sent'
-        full_subject = subject
-        footer = 'First occurrence. You will get a reminder only if this is still failing after ' \
-                 f'{remind_hours:g} hours, and a [RESOLVED] email when it is fixed.'
-    elif severity and entry.get('severity') and severity != entry['severity']:
-        kind = 'escalated'
-        full_subject = subject
-        footer = f"Severity changed from {entry['severity']} to {severity}. Open since {_fmt(entry['first_at'])}."
-    elif remind_hours > 0 and now - timezone.datetime.fromisoformat(entry['last_sent_at']) >= timedelta(hours=remind_hours):
-        kind = 'reminded'
-        full_subject = f"[STILL FAILING] {_TAG_RE.sub('', subject)}"
-        footer = f"Still failing since {_fmt(entry['first_at'])} (reminder #{int(entry.get('reminders', 0)) + 1}, every {remind_hours:g} hours)."
-    else:
-        logger.info(f"alerting: '{key}' already reported at {entry['last_sent_at']} — suppressed.")
-        return 'suppressed'
+        stored = state.setdefault('open', {}).get(key)
+        if stored is not None:
+            # Every raise, sent or suppressed, is noted so resolve_alert's
+            # hysteresis knows when the issue was last seen failing.
+            stored['last_raised_at'] = now.isoformat()
+        entry = dict(stored) if stored else None
+        if entry is None:
+            kind = 'sent'
+            full_subject = subject
+            footer = 'First occurrence. You will get a reminder only if this is still failing after ' \
+                     f'{remind_hours:g} hours, and a [RESOLVED] email when it is fixed.'
+        elif severity and entry.get('severity') and severity != entry['severity']:
+            kind = 'escalated'
+            full_subject = subject
+            footer = f"Severity changed from {entry['severity']} to {severity}. Open since {_fmt(entry['first_at'])}."
+        elif remind_hours > 0 and now - timezone.datetime.fromisoformat(entry['last_sent_at']) >= timedelta(hours=remind_hours):
+            kind = 'reminded'
+            full_subject = f"[STILL FAILING] {_TAG_RE.sub('', subject)}"
+            footer = f"Still failing since {_fmt(entry['first_at'])} (reminder #{int(entry.get('reminders', 0)) + 1}, every {remind_hours:g} hours)."
+        else:
+            logger.info(f"alerting: '{key}' already reported at {entry['last_sent_at']} — suppressed.")
+            return 'suppressed'
+        if not _claim(state, key, now):
+            return 'suppressed'
 
     ok = send_email(group, full_subject, f"{body.rstrip()}\n\n{footer}\nAlert key: {key}\n", transport=transport)
-    if not ok:
-        return 'failed'
     with _locked_state() as state:
+        _release(state, key)
+        if not ok:
+            return 'failed'
         open_ = state.setdefault('open', {})
         new_entry = open_.get(key) or entry or {'first_at': now.isoformat(), 'reminders': 0}
         new_entry.update({
@@ -236,20 +284,39 @@ def raise_alert(key, group, subject, body, severity=None, transport='flashpost')
             'transport': transport,
             'subject': subject, 'severity': severity or new_entry.get('severity'),
             'last_sent_at': now.isoformat(),
+            'last_raised_at': now.isoformat(),
             'reminders': int(new_entry.get('reminders', 0)) + (1 if kind == 'reminded' else 0),
         })
         open_[key] = new_entry
     return kind
 
 
-def resolve_alert(key, note=None):
+def resolve_alert(key, note=None, immediate=False):
     """Report that `key` is no longer failing. Sends ONE [RESOLVED] email if the
-    issue was open; True when the issue is closed (or was never open)."""
+    issue was open; True when the issue is closed (or was never open).
+
+    Hysteresis: unless `immediate`, the email is deferred (False, issue stays
+    open) while the issue was last raised less than ALERT_RESOLVE_GRACE_MINUTES
+    ago, so a check that flaps fail/ok between runs does not email on every
+    run. The next healthy call after the grace sends it."""
     now = timezone.now()
+    grace = float(_setting('ALERT_RESOLVE_GRACE_MINUTES', 10))
     with _locked_state() as state:
         entry = state.setdefault('open', {}).get(key)
-    if entry is None:
-        return True
+        if entry is None:
+            return True
+        last_raised = entry.get('last_raised_at') or entry.get('last_sent_at')
+        if not immediate and grace > 0 and last_raised:
+            try:
+                since = now - timezone.datetime.fromisoformat(last_raised)
+            except Exception:
+                since = timedelta(hours=grace)
+            if since < timedelta(minutes=grace):
+                logger.info(f"alerting: '{key}' healthy but raised {since.total_seconds() / 60:.1f} min ago (< {grace:g} min grace) — [RESOLVED] deferred.")
+                return False
+        if not _claim(state, key, now):
+            return False
+        entry = dict(entry)
     subject = f"[RESOLVED] {_TAG_RE.sub('', entry.get('subject') or key)}"
     body = (
         f"This issue is resolved.\n\n"
@@ -258,9 +325,11 @@ def resolve_alert(key, note=None):
         + (f"\n{note}\n" if note else '')
         + f"\nAlert key: {key}\n"
     )
-    if not send_email(entry.get('group', 'team'), subject, body, transport=entry.get('transport', 'flashpost')):
-        return False  # stays open; resolve is retried by the next monitor run
+    ok = send_email(entry.get('group', 'team'), subject, body, transport=entry.get('transport', 'flashpost'))
     with _locked_state() as state:
+        _release(state, key)
+        if not ok:
+            return False  # stays open; resolve is retried by the next monitor run
         state.setdefault('open', {}).pop(key, None)
     return True
 

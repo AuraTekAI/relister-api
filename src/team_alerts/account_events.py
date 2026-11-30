@@ -123,7 +123,10 @@ def facebook_account_event(request):
             event.alerted = True
             event.save(update_fields=['alerted'])
     else:
-        resolve_alert(_alert_key(event), note=f"The extension reported the issue resolved at {detected_at.strftime('%Y-%m-%d %H:%M:%S UTC')}: {event.detail or '-'}")
+        # immediate: this is a one-off event from the extension — nothing would
+        # call again after the resolve grace, so hysteresis would strand it.
+        resolve_alert(_alert_key(event), immediate=True,
+                      note=f"The extension reported the issue resolved at {detected_at.strftime('%Y-%m-%d %H:%M:%S UTC')}: {event.detail or '-'}")
     return JsonResponse({'success': True, 'event_id': event.id, 'alerted': alerted, 'suppressed': suppressed}, status=201)
 
 
