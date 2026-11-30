@@ -571,6 +571,10 @@ TECH_SUPPORT_EMAIL = env('TECH_SUPPORT_EMAIL')
 #                 storage, scheduled tasks (and ZenRows credits)
 # support@autorelister.com.au is dropped automatically (Flashpost rejects it).
 ALERT_REMIND_HOURS = env.float('ALERT_REMIND_HOURS', default=24)
+# Hysteresis: [RESOLVED] goes out only once the issue has not been raised for
+# this long, so a check that flaps between runs sends one [ALERT], not a pair
+# of emails per run. 0 disables it.
+ALERT_RESOLVE_GRACE_MINUTES = env.float('ALERT_RESOLVE_GRACE_MINUTES', default=10)
 ALERT_STATE_FILE = env('ALERT_STATE_FILE', default=os.path.join(LOG_DIR, 'alert_state.json'))
 # Fallback transport for alerts ABOUT Flashpost (403 sending suspended, 422
 # recipient suppressed, network errors): Amazon SES in Kaz's AWS account.

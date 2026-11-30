@@ -23,7 +23,7 @@ Recipient lists are set in `.env`: `KAZ_ONLY` and `KAZ_AND_TEAM`
 | `[ALERT] Gumtree listings dropped — <dealer>` | The 03:00/08:00 Gumtree check returned 0 listings, or under 50% of the previous run, for that dealer. A failed fetch is **not** counted as 0. | Kaz → dealer first (did they remove ads, change profile URL?). If the dealer changed nothing, tech team (Gumtree blocking). |
 | `[ALERT] Spike in publish / delete / Facebook form-fill failures` | Failures in the last hour are far above the 7-day normal. Several dealers = Facebook changed something; one dealer = that account. | Tech team if several dealers; Kaz → dealer if one. |
 | `[Action Required] Client has duplicate FB listings` | The extension found duplicate Marketplace listings for a dealer. | Kaz → dealer. |
-| `[Action Required] Client FB account needs verification` | The extension detected Facebook asking the dealer to verify. | Kaz → dealer. |
+| `[Action Required] Client FB account needs verification` | Legacy — no longer sent by current extension builds; the same event now arrives as `[ALERT] Facebook security checkpoint — <dealer>` above (one email, with a `[RESOLVED]`). | Kaz → dealer. |
 | `[Action Required] Client has listings older than 7 days` | Listings were not relisted on schedule. | Kaz → dealer (is the extension open?); tech team if it persists. |
 
 ## KAZ_AND_TEAM — platform and server issues
@@ -47,4 +47,4 @@ Recipient lists are set in `.env`: `KAZ_ONLY` and `KAZ_AND_TEAM`
 | `[CRITICAL] ZenRows 402 — out of credits` | ZenRows refused a scraper request. Gumtree, custom-domain and image scraping are failing now. | Tech team / Kaz: top up ZenRows immediately. |
 | `[TEST] AutoRelister alert system is working` | Weekly proof that alert emails deliver. | Nobody. If it stops arriving on Mondays, tell the tech team. |
 | `[STILL FAILING] …` | The issue above has been open for 24 h+ without a fix. | Same as the original alert. |
-| `[RESOLVED] …` | The issue cleared on its own or was fixed. | Nobody. |
+| `[RESOLVED] …` | The issue cleared on its own or was fixed. Sent once the check has been healthy for 10 minutes (`ALERT_RESOLVE_GRACE_MINUTES`), so a check that flaps does not email on every run. | Nobody. |

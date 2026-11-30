@@ -32,6 +32,9 @@ CELERY_BROKER_URL = 'memory://'
 CELERY_RESULT_BACKEND = 'memory://'
 
 EMAIL_BACKEND = 'django.core.mail.backends.locmem.EmailBackend'
+# Monitor tests raise and resolve within the same millisecond; the resolve
+# hysteresis is exercised explicitly in team_alerts/tests_alerting.py.
+ALERT_RESOLVE_GRACE_MINUTES = 0
 PASSWORD_HASHERS = ['django.contrib.auth.hashers.MD5PasswordHasher']
 
 # Deterministic image-hosting config so URL assertions don't depend on the
