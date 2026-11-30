@@ -11,6 +11,7 @@ from django.conf import settings
 logger = logging.getLogger('relister_views')
 
 
+
 class FlashpostEmailBackend(BaseEmailBackend):
     ENDPOINT = '/v1/send'
     REQUEST_TIMEOUT = 15  # seconds
