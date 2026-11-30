@@ -663,7 +663,14 @@ GUMTREE_DROP_ALERT_RATIO = env.float('GUMTREE_DROP_ALERT_RATIO', default=0.5)
 GUMTREE_FETCH_FAIL_ALERT_AFTER = env.int('GUMTREE_FETCH_FAIL_ALERT_AFTER', default=2)
 
 # These monitors are not tasks.py modules, so tell Celery to import them.
-CELERY_IMPORTS = ('team_alerts.alerting', 'team_alerts.host_monitor', 'team_alerts.schedule_monitor', 'team_alerts.zenrows_monitor', 'team_alerts.failure_monitor', 'team_alerts.rds_monitor')
+CELERY_IMPORTS = ('team_alerts.alerting', 'team_alerts.host_monitor', 'team_alerts.schedule_monitor', 'team_alerts.zenrows_monitor', 'team_alerts.failure_monitor', 'team_alerts.rds_monitor', 'team_alerts.listing_comparison_monitor')
+# team_alerts/listing_comparison_monitor.py: daily ad-by-ad Gumtree ⇄ Facebook
+# comparison per dealer (missing cars, photo-count mismatches) → KAZ_ONLY.
+# The extension uploads at most FB_PHOTO_CAP photos, so a Gumtree ad with more
+# than that is expected to have exactly the cap on Facebook.
+LISTING_COMPARE_HOUR_UTC = env.int('LISTING_COMPARE_HOUR_UTC', default=21)   # 07:00/08:00 Sydney
+LISTING_COMPARE_FB_PHOTO_CAP = env.int('LISTING_COMPARE_FB_PHOTO_CAP', default=18)
+LISTING_COMPARE_SNAPSHOT_MAX_AGE_HOURS = env.float('LISTING_COMPARE_SNAPSHOT_MAX_AGE_HOURS', default=24)
 
 # ── Infrastructure health check (team_alerts/tasks.py, every 5 min via Beat) ──
 # Database + Redis are checked; after this many consecutive failures the alert

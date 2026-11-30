@@ -1818,9 +1818,19 @@ def update_vehicle_listing_facebook_id(request):
 
         # DELETE clears the field; PATCH sets it. Resolve the value to store first
         # so the lookup/save tail is shared between both verbs.
+        # facebook_photo_count (optional on PATCH): photos the extension attached
+        # at publish time. Absent → keep the stored value; DELETE clears it.
+        photo_count = None
+        photo_count_given = request.method == 'DELETE'
         if request.method == 'DELETE':
             facebook_listing_id = None
         else:
+            if 'facebook_photo_count' in data:
+                raw_count = data['facebook_photo_count']
+                if isinstance(raw_count, bool) or not isinstance(raw_count, int) or raw_count < 0:
+                    logger.warning("facebook-id PATCH rejected: facebook_photo_count invalid %r (id=%s)", raw_count, vehicle_listing_id)
+                    return JsonResponse({'success': False, 'error': 'facebook_photo_count must be a non-negative integer'}, status=400)
+                photo_count, photo_count_given = raw_count, True
             if 'facebook_listing_id' not in data:
                 logger.warning("facebook-id PATCH rejected: 'facebook_listing_id' missing (id=%s)", vehicle_listing_id)
                 return JsonResponse({
@@ -1872,17 +1882,22 @@ def update_vehicle_listing_facebook_id(request):
         # Overwrite-on-call (PATCH) / clear-to-null (DELETE). Explicit
         # update_fields keeps this surgical and avoids touching scrape data.
         vehicle_listing.facebook_listing_id = facebook_listing_id
-        vehicle_listing.save(update_fields=['facebook_listing_id', 'updated_at'])
+        update_fields = ['facebook_listing_id', 'updated_at']
+        if photo_count_given:
+            vehicle_listing.facebook_photo_count = photo_count
+            update_fields.append('facebook_photo_count')
+        vehicle_listing.save(update_fields=update_fields)
 
         logger.info(
-            "facebook-id %s ok: listing id=%s facebook_listing_id=%r",
-            request.method, vehicle_listing.id, vehicle_listing.facebook_listing_id,
+            "facebook-id %s ok: listing id=%s facebook_listing_id=%r facebook_photo_count=%r",
+            request.method, vehicle_listing.id, vehicle_listing.facebook_listing_id, vehicle_listing.facebook_photo_count,
         )
         return JsonResponse({
             'success': True,
             'data': {
                 'id': vehicle_listing.id,
                 'facebook_listing_id': vehicle_listing.facebook_listing_id,
+                'facebook_photo_count': vehicle_listing.facebook_photo_count,
             }
         }, status=200)
 

@@ -40,6 +40,9 @@ class VehiclelistingConfig(AppConfig):
                     "daily_midnight_5": CrontabSchedule.objects.get_or_create(minute='5', hour='0')[0],
                     "daily_midnight_10": CrontabSchedule.objects.get_or_create(minute='10', hour='0')[0],
                     "daily_6am": CrontabSchedule.objects.get_or_create(minute='0', hour='6')[0],
+                    # Daily Gumtree ⇄ Facebook ad-by-ad comparison; hour from LISTING_COMPARE_HOUR_UTC.
+                    "listing_compare_daily": CrontabSchedule.objects.get_or_create(
+                        minute='0', hour=str(max(0, min(23, int(getattr(settings, 'LISTING_COMPARE_HOUR_UTC', 21))))))[0],
                     # Interval comes from HEALTHCHECK_INTERVAL_MINUTES in .env (default 5).
                     "healthcheck_interval": CrontabSchedule.objects.get_or_create(
                         minute=f"*/{max(1, min(59, int(getattr(settings, 'HEALTHCHECK_INTERVAL_MINUTES', 5))))}",
@@ -169,6 +172,13 @@ class VehiclelistingConfig(AppConfig):
                         "task": "team_alerts.rds_monitor.rds_backup_monitor",
                         # Sydney DB + Melbourne copy: latest restorable time > 1 h behind → KAZ_AND_TEAM.
                         "crontab": crontab_map["rds_monitor_interval"],
+                    },
+                    {
+                        "name": "Daily_Listing_Comparison",
+                        "task": "team_alerts.listing_comparison_monitor.listing_comparison_monitor",
+                        # Per dealer: cars missing on Facebook / unmatched on Facebook / photo-count
+                        # mismatches (Gumtree vs what the extension uploaded) → one Kaz email per dealer.
+                        "crontab": crontab_map["listing_compare_daily"],
                     },
                     {
                         "name": "Weekly_Alert_Test_Email",
