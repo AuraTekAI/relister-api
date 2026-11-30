@@ -1,5 +1,9 @@
-from django.core.mail import EmailMessage
+import logging
+
 from django.utils import timezone
+
+from django.http import JsonResponse
+from django.views.decorators.http import require_GET
 
 from drf_yasg import openapi
 from drf_yasg.utils import swagger_auto_schema
@@ -8,9 +12,10 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from .alerting import send_email
 from .models import TeamAlertLog
 
-SUPPORT_EMAIL = 'support@autorelister.com.au'
+logger = logging.getLogger('relister_views')
 
 ALERT_SUBJECTS = {
     'duplicates_detected': '[Action Required] Client has duplicate FB listings',
@@ -19,6 +24,37 @@ ALERT_SUBJECTS = {
 }
 
 KNOWN_ALERT_TYPES = set(ALERT_SUBJECTS.keys())
+
+
+@require_GET
+def infrastructure_health(request):
+    """
+    GET /api/team-alerts/health/?component=redis   (no auth — polled by the
+    external uptime cron, monitoring/uptime_check.py)
+
+    Runs the infrastructure checks synchronously in the WEB process, so it
+    works when Redis (Celery's broker) is down and the Beat-driven check
+    cannot run. 200 when every requested component answers, 503 otherwise.
+    The response names the component and the error only — nothing sensitive.
+    """
+    from .tasks import CHECKS
+
+    requested = [c for c in request.GET.get('component', '').split(',') if c.strip()] or list(CHECKS)
+    unknown = [c for c in requested if c not in CHECKS]
+    if unknown:
+        return JsonResponse({'error': f"unknown component(s): {', '.join(unknown)}"}, status=400)
+
+    results, healthy = {}, True
+    for component in requested:
+        try:
+            CHECKS[component]()
+            results[component] = 'ok'
+        except Exception as exc:
+            healthy = False
+            results[component] = f"down: {type(exc).__name__}: {exc}"
+            logger.error(f"infra_health endpoint: {component} check FAILED: {type(exc).__name__}: {exc}")
+    results['checked_at'] = timezone.now().strftime('%Y-%m-%d %H:%M:%S UTC')
+    return JsonResponse(results, status=200 if healthy else 503)
 
 
 def _build_email_body(alert_type, user, active_listings, inactive_listings, old_listings_count):
@@ -100,12 +136,13 @@ class TeamAlertView(APIView):
                 alert_type, user,
                 active_listings, inactive_listings, old_listings_count,
             )
-            EmailMessage(
-                subject=f"{subject} — {client_label}",
-                body=body,
-                from_email=SUPPORT_EMAIL,
-                to=[SUPPORT_EMAIL],
-            ).send(fail_silently=True)
+            # Facebook-related → KAZ_ONLY via the central sender. support@ is
+            # never used (Flashpost: recipient_suppressed). The log row — which
+            # is also the once-per-day de-dup — is written ONLY when Flashpost
+            # accepted the email, so a failed send is retried on the next report.
+            if not send_email('kaz', f"{subject} — {client_label}", body):
+                logger.error(f"team-alerts: {alert_type} for {client_label} NOT delivered — not logged, will retry on next report.")
+                return Response({'status': 'not_sent'})
 
             TeamAlertLog.objects.create(
                 user=user,
