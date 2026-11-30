@@ -27,6 +27,7 @@ EXPECTED_TASKS = {
     'RDS_Backup_Monitor',
     'Weekly_Alert_Test_Email',
     'Daily_Listing_Comparison',
+    'Daily_Stale_Dealer_Check',
 }
 
 

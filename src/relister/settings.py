@@ -663,7 +663,14 @@ GUMTREE_DROP_ALERT_RATIO = env.float('GUMTREE_DROP_ALERT_RATIO', default=0.5)
 GUMTREE_FETCH_FAIL_ALERT_AFTER = env.int('GUMTREE_FETCH_FAIL_ALERT_AFTER', default=2)
 
 # These monitors are not tasks.py modules, so tell Celery to import them.
-CELERY_IMPORTS = ('team_alerts.alerting', 'team_alerts.host_monitor', 'team_alerts.schedule_monitor', 'team_alerts.zenrows_monitor', 'team_alerts.failure_monitor', 'team_alerts.rds_monitor', 'team_alerts.listing_comparison_monitor')
+CELERY_IMPORTS = ('team_alerts.alerting', 'team_alerts.host_monitor', 'team_alerts.schedule_monitor', 'team_alerts.zenrows_monitor', 'team_alerts.failure_monitor', 'team_alerts.rds_monitor', 'team_alerts.listing_comparison_monitor', 'team_alerts.stale_dealer_monitor')
+# team_alerts/stale_dealer_monitor.py: on working days (Sydney), a dealer whose
+# Gumtree ads were not fetched, or whose extension did not report, for more
+# than STALE_DEALER_HOURS → KAZ_ONLY (initial / reminder / resolved). On Monday
+# the extension window is STALE_DEALER_WEEKEND_HOURS so a Friday report is fine.
+STALE_DEALER_CHECK_HOUR_UTC = env.int('STALE_DEALER_CHECK_HOUR_UTC', default=22)   # 08:00/09:00 Sydney
+STALE_DEALER_HOURS = env.float('STALE_DEALER_HOURS', default=24)
+STALE_DEALER_WEEKEND_HOURS = env.float('STALE_DEALER_WEEKEND_HOURS', default=72)
 # team_alerts/listing_comparison_monitor.py: daily ad-by-ad Gumtree ⇄ Facebook
 # comparison per dealer (missing cars, photo-count mismatches) → KAZ_ONLY.
 # The extension uploads at most FB_PHOTO_CAP photos, so a Gumtree ad with more

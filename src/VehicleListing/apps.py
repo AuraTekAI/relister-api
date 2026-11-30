@@ -43,6 +43,9 @@ class VehiclelistingConfig(AppConfig):
                     # Daily Gumtree ⇄ Facebook ad-by-ad comparison; hour from LISTING_COMPARE_HOUR_UTC.
                     "listing_compare_daily": CrontabSchedule.objects.get_or_create(
                         minute='0', hour=str(max(0, min(23, int(getattr(settings, 'LISTING_COMPARE_HOUR_UTC', 21))))))[0],
+                    # Daily stale-dealer check (Gumtree fetch / extension report > 24 h on a working day).
+                    "stale_dealer_daily": CrontabSchedule.objects.get_or_create(
+                        minute='0', hour=str(max(0, min(23, int(getattr(settings, 'STALE_DEALER_CHECK_HOUR_UTC', 22))))))[0],
                     # Interval comes from HEALTHCHECK_INTERVAL_MINUTES in .env (default 5).
                     "healthcheck_interval": CrontabSchedule.objects.get_or_create(
                         minute=f"*/{max(1, min(59, int(getattr(settings, 'HEALTHCHECK_INTERVAL_MINUTES', 5))))}",
@@ -179,6 +182,13 @@ class VehiclelistingConfig(AppConfig):
                         # Per dealer: cars missing on Facebook / unmatched on Facebook / photo-count
                         # mismatches (Gumtree vs what the extension uploaded) → one Kaz email per dealer.
                         "crontab": crontab_map["listing_compare_daily"],
+                    },
+                    {
+                        "name": "Daily_Stale_Dealer_Check",
+                        "task": "team_alerts.stale_dealer_monitor.stale_dealer_monitor",
+                        # Working days only: Gumtree ads not fetched / extension not reporting for 24 h → Kaz,
+                        # with reminder + resolved through the central sender.
+                        "crontab": crontab_map["stale_dealer_daily"],
                     },
                     {
                         "name": "Weekly_Alert_Test_Email",
