@@ -2600,6 +2600,13 @@ def list_facebook_verification_blocked_dealers(request):
     }, status=200)
 
 
+def _clip(value, max_length):
+    """str(value) cut to a CharField's max_length; None for empty values."""
+    if value is None or value == '':
+        return None
+    return str(value)[:max_length]
+
+
 @api_view(['POST'])
 @permission_classes([IsAuthenticated])
 def sync_facebook_listing_snapshot(request):
@@ -2645,8 +2652,11 @@ def sync_facebook_listing_snapshot(request):
     VALID_STATUSES = {c[0] for c in ExtensionSyncStatus.STATUS_CHOICES}
     status = data.get('status')
     status = status if status in VALID_STATUSES else 'ok'
-    status_detail = data.get('status_detail') or None
-    extension_version = data.get('extension_version') or None
+    # Free-text fields are clipped to their column limits: the extension sends
+    # whatever Facebook / the form-filler said, and an over-long value made the
+    # whole sync 500 (DataError on Postgres) — hiding the dealer's backlog.
+    status_detail = _clip(data.get('status_detail'), 255)
+    extension_version = _clip(data.get('extension_version'), 32)
 
     now = timezone.now()
     # Cache this user's VehicleListing ids so a bogus/foreign matched_listing_id can't
@@ -2672,8 +2682,8 @@ def sync_facebook_listing_snapshot(request):
             user=user,
             fb_listing_id=fb_id,
             fb_url=(item.get('fb_url') or None),
-            title=(item.get('title') or None),
-            price=(str(item.get('price')) if item.get('price') is not None else None),
+            title=_clip(item.get('title'), 500),
+            price=_clip(str(item.get('price')) if item.get('price') is not None else None, 64),
             fb_published_at=published,
             days_on_facebook=days,
             matched_listing_id=matched_id,
@@ -2702,11 +2712,11 @@ def sync_facebook_listing_snapshot(request):
             unpublished_rows.append(UnpublishedListingSnapshot(
                 user=user,
                 listing_id=lid,
-                title=(item.get('title') or None),
-                price=(str(item.get('price')) if item.get('price') is not None else None),
+                title=_clip(item.get('title'), 500),
+                price=_clip(str(item.get('price')) if item.get('price') is not None else None, 64),
                 images_count=int(item.get('images_count') or 0),
                 reason=reason,
-                reason_detail=(item.get('reason_detail') or None),
+                reason_detail=_clip(item.get('reason_detail'), 255),
                 mode=(mode if mode in ('gumtree', 'customdomain') else None),
             ))
 
@@ -3083,6 +3093,9 @@ def publish_failures(request):
              extension still holds locally from before this endpoint existed: the
              row's count is raised to max(current, value) instead of incremented.
              Returns { "success": true, "data": { ...payload... } }
+             Body: { "id": 123, "resolve_unknown": true } instead lifts the
+             unknown-outcome flag WITHOUT counting a failure (the extension
+             confirmed on a complete Facebook read that the car is not there).
 
     DELETE — clear the row after a CONFIRMED successful publish.
              Body: { "id": 123 }. Idempotent (clearing a missing row still 200s).
@@ -3121,6 +3134,24 @@ def publish_failures(request):
         deleted, _ = PublishFailure.objects.filter(user=request.user, listing_id=listing_id).delete()
         logger.info("publish-failures DELETE user=%s listing=%s deleted=%s", request.user.id, listing_id, deleted)
         return JsonResponse({'success': True, 'data': {'id': listing_id, 'cleared': bool(deleted)}})
+
+    # POST with resolve_unknown — the extension re-checked Facebook on a healthy,
+    # complete read and the car is NOT there, so the "unknown outcome" hold is
+    # lifted: unknown_outcome → False, fail_count and last_fail_at untouched (no
+    # new failure happened), and the car goes back to the normal cooldown /
+    # held-with-backoff rules. A row that is not flagged is left as it is.
+    if data.get('resolve_unknown'):
+        with transaction.atomic():
+            pf = PublishFailure.objects.select_for_update().filter(user=request.user, listing_id=listing_id).first()
+            if pf is None:
+                return JsonResponse({'success': True, 'data': {'id': listing_id, 'resolved': False}})
+            was_unknown = pf.unknown_outcome
+            if was_unknown:
+                pf.unknown_outcome = False
+                pf.save(update_fields=['unknown_outcome', 'updated_at'])
+        logger.info("publish-failures RESOLVE_UNKNOWN user=%s listing=%s was_unknown=%s fail_count=%s held=%s",
+                    request.user.id, listing_id, was_unknown, pf.fail_count, pf.is_held)
+        return JsonResponse({'success': True, 'data': {'id': listing_id, 'resolved': was_unknown, **_publish_failure_payload(pf)}})
 
     # POST — record a failure.
     reason = data.get('reason')

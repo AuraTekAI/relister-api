@@ -46,6 +46,24 @@ class PublishFailuresEndpointTests(TestCase):
         self.assertEqual(r3.json()['data']['fail_count'], 3)
         self.assertEqual(r3.json()['data']['reason'], 'model missing again')  # reason kept when none sent
 
+    def test_resolve_unknown_lifts_the_flag_without_counting_a_failure(self):
+        self._post({'id': self.listing.id, 'unknown_outcome': True, 'reason': 'fb unreadable'})
+        pf = PublishFailure.objects.get(listing=self.listing)
+        last_fail_at = pf.last_fail_at
+        r = self._post({'id': self.listing.id, 'resolve_unknown': True})
+        self.assertEqual(r.status_code, 200)
+        d = r.json()['data']
+        self.assertTrue(d['resolved'])
+        self.assertFalse(d['unknown_outcome'])
+        self.assertEqual(d['fail_count'], 1)      # not incremented
+        self.assertFalse(d['is_held'])            # back to the normal cooldown rule
+        pf.refresh_from_db()
+        self.assertEqual(pf.last_fail_at, last_fail_at)
+        # Idempotent / no row → 200, nothing resolved.
+        self.assertFalse(self._post({'id': self.listing.id, 'resolve_unknown': True}).json()['data']['resolved'])
+        PublishFailure.objects.all().delete()
+        self.assertFalse(self._post({'id': self.listing.id, 'resolve_unknown': True}).json()['data']['resolved'])
+
     def test_unknown_outcome_is_sticky_and_holds_immediately(self):
         r = self._post({'id': self.listing.id, 'unknown_outcome': True, 'reason': 'fb unreadable'})
         self.assertEqual(r.json()['data']['fail_count'], 1)
