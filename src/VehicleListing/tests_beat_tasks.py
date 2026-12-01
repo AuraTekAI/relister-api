@@ -28,6 +28,7 @@ EXPECTED_TASKS = {
     'Weekly_Alert_Test_Email',
     'Daily_Listing_Comparison',
     'Daily_Stale_Dealer_Check',
+    'Daily_Gumtree_Missing_Ads_Check',
 }
 
 

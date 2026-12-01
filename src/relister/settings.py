@@ -659,11 +659,34 @@ FAILURE_SPIKE_STATE_FILE = env('FAILURE_SPIKE_STATE_FILE', default=os.path.join(
 # is reported to KAZ_ONLY (failed fetches are skipped, never read as 0).
 GUMTREE_DROP_ALERT_RATIO = env.float('GUMTREE_DROP_ALERT_RATIO', default=0.5)
 # A dealer whose Gumtree fetch fails this many times in a row → one KAZ_ONLY
-# email, nothing more until a fetch succeeds again.
-GUMTREE_FETCH_FAIL_ALERT_AFTER = env.int('GUMTREE_FETCH_FAIL_ALERT_AFTER', default=2)
+# email, nothing more until a fetch succeeds again. Default 3 = the scheduled
+# attempt plus both retries below, so the email means "failed after all retries".
+GUMTREE_FETCH_FAIL_ALERT_AFTER = env.int('GUMTREE_FETCH_FAIL_ALERT_AFTER', default=3)
+# ── Scheduled Gumtree check (VehicleListing/tasks.py) ────────────────────────
+# Hours (UTC, comma-separated) the Check_Gumtree_Profile_Re-Listings task runs;
+# add a third (e.g. "3,8,13") for an extra daily check.
+GUMTREE_CHECK_HOURS_UTC = env('GUMTREE_CHECK_HOURS_UTC', default='3,8')
+# Dealers are spread over about this many minutes with random gaps instead of
+# being hit back-to-back (fewer Gumtree/ZenRows rejections). 0 = old 1–3 s gaps.
+GUMTREE_CHECK_SPREAD_MINUTES = env.float('GUMTREE_CHECK_SPREAD_MINUTES', default=25)
+# A dealer whose fetch fails is retried after these delays (minutes), in order:
+# straight after the scheduled run → ~15 min → ~1 h.
+GUMTREE_FETCH_RETRY_DELAYS_MINUTES = env.list('GUMTREE_FETCH_RETRY_DELAYS_MINUTES', default=['15', '60'])
+# Still failing after every retry → one extra check this many minutes later
+# (before the next scheduled run). 0 disables it.
+GUMTREE_FETCH_EXTRA_CHECK_MINUTES = env.float('GUMTREE_FETCH_EXTRA_CHECK_MINUTES', default=120)
+# Extra ZenRows request parameters for the Gumtree profile fetch, e.g.
+# "premium_proxy=true" or "premium_proxy=true,proxy_country=au" — a stronger
+# scraper setting to test against rejections. Empty = plain request.
+GUMTREE_ZENROWS_PARAMS = env('GUMTREE_ZENROWS_PARAMS', default='')
+# Daily Gumtree ⇄ database check (team_alerts/gumtree_missing_ads_monitor.py):
+# ads on Gumtree with no database row trigger an automatic re-sync; an ad still
+# missing GUMTREE_MISSING_ALERT_HOURS after it was first seen → KAZ_ONLY.
+GUMTREE_MISSING_CHECK_HOUR_UTC = env.int('GUMTREE_MISSING_CHECK_HOUR_UTC', default=9)
+GUMTREE_MISSING_ALERT_HOURS = env.float('GUMTREE_MISSING_ALERT_HOURS', default=20)
 
 # These monitors are not tasks.py modules, so tell Celery to import them.
-CELERY_IMPORTS = ('team_alerts.alerting', 'team_alerts.host_monitor', 'team_alerts.schedule_monitor', 'team_alerts.zenrows_monitor', 'team_alerts.failure_monitor', 'team_alerts.rds_monitor', 'team_alerts.listing_comparison_monitor', 'team_alerts.stale_dealer_monitor')
+CELERY_IMPORTS = ('team_alerts.alerting', 'team_alerts.host_monitor', 'team_alerts.schedule_monitor', 'team_alerts.zenrows_monitor', 'team_alerts.failure_monitor', 'team_alerts.rds_monitor', 'team_alerts.listing_comparison_monitor', 'team_alerts.stale_dealer_monitor', 'team_alerts.gumtree_missing_ads_monitor')
 # team_alerts/stale_dealer_monitor.py: on working days (Sydney), a dealer whose
 # Gumtree ads were not fetched, or whose extension did not report, for more
 # than STALE_DEALER_HOURS → KAZ_ONLY (initial / reminder / resolved). On Monday

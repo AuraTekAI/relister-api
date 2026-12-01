@@ -26,7 +26,7 @@ class GumtreeListingMonitorTests(TestCase):
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
         ctx = override_settings(
-            KAZ_ONLY=KAZ, GUMTREE_DROP_ALERT_RATIO=0.5,
+            KAZ_ONLY=KAZ, GUMTREE_DROP_ALERT_RATIO=0.5, GUMTREE_FETCH_FAIL_ALERT_AFTER=2,
             ALERT_STATE_FILE=os.path.join(self.tmp.name, 'alerts.json'), ALERT_REMIND_HOURS=24,
         )
         ctx.enable()

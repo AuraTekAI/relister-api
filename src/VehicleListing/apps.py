@@ -33,6 +33,20 @@ class VehiclelistingConfig(AppConfig):
                 # Define all required crontab times
                 crontab_map = {
                     "twice_daily_3am_8am_utc": CrontabSchedule.objects.get_or_create(minute='0', hour='3,8')[0],
+                    # Gumtree check hours from GUMTREE_CHECK_HOURS_UTC (default "3,8"; add a third hour for an extra check).
+                    # (day_of_week etc. are spelled out so the lookup cannot also match a
+                    # same-hour row with a different day, e.g. the Monday weekly test.)
+                    "gumtree_check_hours": CrontabSchedule.objects.get_or_create(
+                        minute='0',
+                        hour=','.join(sorted({str(int(h)) for h in str(getattr(settings, 'GUMTREE_CHECK_HOURS_UTC', '3,8')).split(',')
+                                              if h.strip().isdigit() and 0 <= int(h) <= 23}, key=int)) or '3,8',
+                        day_of_week='*', day_of_month='*', month_of_year='*',
+                    )[0],
+                    # Daily Gumtree ⇄ database missing-ads check; hour from GUMTREE_MISSING_CHECK_HOUR_UTC.
+                    "gumtree_missing_daily": CrontabSchedule.objects.get_or_create(
+                        minute='0', hour=str(max(0, min(23, int(getattr(settings, 'GUMTREE_MISSING_CHECK_HOUR_UTC', 9))))),
+                        day_of_week='*', day_of_month='*', month_of_year='*',
+                    )[0],
                     "monthly_4am": CrontabSchedule.objects.get_or_create(minute='0', hour='4', day_of_month='last')[0],
                     "daily_2am": CrontabSchedule.objects.get_or_create(minute='0', hour='2')[0],
                     "daily_1am": CrontabSchedule.objects.get_or_create(minute='0', hour='1')[0],
@@ -100,7 +114,7 @@ class VehiclelistingConfig(AppConfig):
                     {
                         "name": "Check_Gumtree_Profile_Re-Listings",
                         "task": "VehicleListing.tasks.check_gumtree_profile_relisting_task",
-                        "crontab": crontab_map["twice_daily_3am_8am_utc"],
+                        "crontab": crontab_map["gumtree_check_hours"],
                     },
                     {
                         "name": "Check_Custom_Domain_Profile_Re-Listings",
@@ -182,6 +196,12 @@ class VehiclelistingConfig(AppConfig):
                         # Per dealer: cars missing on Facebook / unmatched on Facebook / photo-count
                         # mismatches (Gumtree vs what the extension uploaded) → one Kaz email per dealer.
                         "crontab": crontab_map["listing_compare_daily"],
+                    },
+                    {
+                        "name": "Daily_Gumtree_Missing_Ads_Check",
+                        "task": "team_alerts.gumtree_missing_ads_monitor.gumtree_missing_ads_monitor",
+                        # Gumtree ads with no database row → automatic re-sync; still missing a day later → Kaz.
+                        "crontab": crontab_map["gumtree_missing_daily"],
                     },
                     {
                         "name": "Daily_Stale_Dealer_Check",
