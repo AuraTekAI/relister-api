@@ -3,6 +3,7 @@ from zenrows import ZenRowsClient
 from .models import VehicleListing,GumtreeProfileListing,GumtreeSyncRun
 from .duplicate_matching import find_existing_vehicle
 from .image_pipeline import sync_listing_images
+from .make_normalizer import normalize_make
 from .vehicle_sync import spec_from_result, sync_vehicle_for_listing
 import logging
 import time
@@ -332,13 +333,38 @@ def get_gumtree_listing_details(listing_id):
         category_info = {item['name']: item['value'] for item in response_data.get("categoryInfo", [])}
         # Title may be absent on some listings — fall back to empty string rather than KeyError.
         title = (response_data.get("adHeadingData") or {}).get("title") or ""
+        # Make/Model extraction.
+        #
+        # Gumtree's "Make, Model" field glues the brand and the model together
+        # ("Land Rover Range Rover Evoque"); the model itself is read off the
+        # title. Taking only the FIRST word as the make broke every multi-word
+        # brand — "Land Rover" became make="Land", which is not a Facebook
+        # manufacturer, so the car dropped into Facebook's generic "Other"
+        # category. That form carries no Mileage / Body Style / Condition /
+        # Fuel Type / Transmission fields, which is why those cars failed with
+        # REQUIRED_FIELDS_EMPTY and the dropdowns were logged as not found: the
+        # fields were genuinely absent, not empty. One wrong make therefore
+        # produced six downstream symptoms.
+        #
+        # normalize_make() recovers the full brand from the make+model token
+        # stream and returns the model with the borrowed words removed, so
+        # ("Land", "Rover Range Rover Evoque P200") -> ("Land Rover", "Range
+        # Rover Evoque P200"). Single-word makes pass through unchanged.
         if category_info.get("Make, Model"):
             parts = category_info.get("Make, Model").split(" ", 1)  # Split into two parts at the first space
             make = parts[0]  # First part
             model = ' '.join(title.split(' ')[2:])
         else:
-            model=' '.join(title.split(' ')[2:])
             make=category_info.get("Make")
+            # This branch reads Gumtree's dedicated "Make" field, which already
+            # holds the complete brand. Dropping a fixed 2 words off the title
+            # ("<year> <make>") then left the tail of a multi-word brand stuck
+            # on the front of the model, so drop the year plus however many
+            # words the make actually occupies. Falls back to the original
+            # fixed 2 when there is no make to measure.
+            make_word_count = len((make or '').split())
+            model=' '.join(title.split(' ')[(1 + make_word_count) if make_word_count else 2:])
+        make, model = normalize_make(make, model)
         # Description can be missing — normalise to empty string so .splitlines()/.lower() are safe.
         description = response_data.get("description") or ""
 
