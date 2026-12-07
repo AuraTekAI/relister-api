@@ -33,7 +33,7 @@ class VehiclelistingConfig(AppConfig):
                 # Define all required crontab times
                 crontab_map = {
                     "twice_daily_3am_8am_utc": CrontabSchedule.objects.get_or_create(minute='0', hour='3,8')[0],
-                    # Gumtree check hours from GUMTREE_CHECK_HOURS_UTC (default "3,8"; add a third hour for an extra check).
+                    # Gumtree check hours from GUMTREE_CHECK_HOURS_UTC (default "3,8,13" — 3 am, 8 am and 1 pm Perth).
                     # (day_of_week etc. are spelled out so the lookup cannot also match a
                     # same-hour row with a different day, e.g. the Monday weekly test.)
                     "gumtree_check_hours": CrontabSchedule.objects.get_or_create(
