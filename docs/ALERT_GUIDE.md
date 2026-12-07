@@ -6,13 +6,13 @@ only if it is still broken after 24 hours** (`ALERT_REMIND_HOURS`), and one
 **`[RESOLVED]` email when it is fixed**. A `[TEST]` email goes to both lists
 every Monday 09:00 UTC; if it stops arriving, the alert system itself is broken.
 
-Recipient lists are set in `.env`: `KAZ_ONLY` and `KAZ_AND_TEAM`
+Recipient lists are set in `.env`: `ADMIN_ONLY` and `ADMIN_AND_TEAM`
 (comma-separated). `support@autorelister.com.au` is never used.
 
 **Who acts:** *Kaz → dealer* means Kaz messages the dealer; no technical work.
 *Tech team* means a developer or server action is needed.
 
-## KAZ_ONLY — dealer and Facebook issues
+## ADMIN_ONLY — dealer and Facebook issues
 
 | Email subject starts with | What it means | Who acts |
 |---|---|---|
@@ -26,7 +26,7 @@ Recipient lists are set in `.env`: `KAZ_ONLY` and `KAZ_AND_TEAM`
 | `[Action Required] Client FB account needs verification` | Legacy — no longer sent by current extension builds; the same event now arrives as `[ALERT] Facebook security checkpoint — <dealer>` above (one email, with a `[RESOLVED]`). | Kaz → dealer. |
 | `[Action Required] Client has listings older than 7 days` | Listings were not relisted on schedule. | Kaz → dealer (is the extension open?); tech team if it persists. |
 
-## KAZ_AND_TEAM — platform and server issues
+## ADMIN_AND_TEAM — platform and server issues
 
 | Email subject starts with | What it means | Who acts |
 |---|---|---|

@@ -1,5 +1,5 @@
 """Host disk/memory monitoring: 80%/90% disk levels, memory low for 10 min,
-KAZ_AND_TEAM via the central sender, escalation + [RESOLVED].
+ADMIN_AND_TEAM via the central sender, escalation + [RESOLVED].
 
 Run: python src/manage.py test team_alerts.tests_host_monitor
 """
@@ -12,7 +12,7 @@ from django.test import TestCase, override_settings
 from team_alerts import alerting
 from team_alerts import host_monitor as hm
 
-TEAM = ['kazp@citysubaru.com.au', 'dev@example.com']
+TEAM = ['autorelister@gmail.com', 'dev@example.com']
 
 
 class HostMonitorTests(TestCase):
@@ -22,7 +22,7 @@ class HostMonitorTests(TestCase):
         ctx = override_settings(
             HOST_MONITOR_STATE_FILE=os.path.join(self.tmp.name, 'state.json'),
             ALERT_STATE_FILE=os.path.join(self.tmp.name, 'alerts.json'),
-            KAZ_AND_TEAM=TEAM, ALERT_REMIND_HOURS=24,
+            ADMIN_AND_TEAM=TEAM, ALERT_REMIND_HOURS=24,
             HOST_MONITOR_INTERVAL_MINUTES=5,
             HOST_MONITOR_DISK_WARN_PCT=80,
             HOST_MONITOR_DISK_CRIT_PCT=90,

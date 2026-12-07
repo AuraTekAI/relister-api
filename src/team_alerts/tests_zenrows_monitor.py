@@ -1,6 +1,6 @@
 """ZenRows credit monitoring: daily→3-hourly cadence, 80%/95% alerts with
 escalation, run-out projection, immediate 402 alert — all via the central
-sender to KAZ_AND_TEAM, with [RESOLVED] when the condition clears.
+sender to ADMIN_AND_TEAM, with [RESOLVED] when the condition clears.
 
 Run: python src/manage.py test team_alerts.tests_zenrows_monitor
 """
@@ -15,7 +15,7 @@ from django.utils import timezone
 from team_alerts import alerting
 from team_alerts import zenrows_monitor as zm
 
-TEAM = ['kazp@citysubaru.com.au', 'team@example.com']
+TEAM = ['autorelister@gmail.com', 'team@example.com']
 
 # Fixed per test-module "now" so repeated calls with the same start_days_ago
 # describe the SAME billing period.
@@ -52,7 +52,7 @@ class ZenRowsUsageMonitorTests(TestCase):
             ZENROWS_MONITOR_WARN_PCT=80,
             ZENROWS_MONITOR_CRIT_PCT=95,
             ZENROWS_MONITOR_PROJECTION_MIN_ELAPSED_PCT=10,
-            KAZ_AND_TEAM=TEAM,
+            ADMIN_AND_TEAM=TEAM,
         )
         ctx.enable()
         self.addCleanup(ctx.disable)
@@ -187,7 +187,7 @@ class ZenRows402HookTests(TestCase):
             ZENROWS_MONITOR_STATE_FILE=os.path.join(self.tmp.name, 'state.json'),
             ALERT_STATE_FILE=os.path.join(self.tmp.name, 'alerts.json'),
             ALERT_REMIND_HOURS=24,
-            KAZ_AND_TEAM=TEAM,
+            ADMIN_AND_TEAM=TEAM,
         )
         ctx.enable()
         self.addCleanup(ctx.disable)

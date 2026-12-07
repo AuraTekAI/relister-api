@@ -134,7 +134,7 @@ class VehiclelistingConfig(AppConfig):
                     {
                         "name": "Infrastructure_Health_Check",
                         "task": "team_alerts.tasks.infrastructure_health_check",
-                        # DB + Redis every HEALTHCHECK_INTERVAL_MINUTES; alerts KAZ_AND_TEAM
+                        # DB + Redis every HEALTHCHECK_INTERVAL_MINUTES; alerts ADMIN_AND_TEAM
                         # after HEALTHCHECK_FAILURES_BEFORE_ALERT consecutive failures (all from .env).
                         "crontab": crontab_map["healthcheck_interval"],
                     },
@@ -148,13 +148,13 @@ class VehiclelistingConfig(AppConfig):
                     {
                         "name": "Scheduled_Task_Monitor",
                         "task": "team_alerts.schedule_monitor.scheduled_task_monitor",
-                        # Checks the Beat tasks above ran on schedule (+ grace); alerts KAZ_AND_TEAM.
+                        # Checks the Beat tasks above ran on schedule (+ grace); alerts ADMIN_AND_TEAM.
                         "crontab": crontab_map["schedule_monitor_interval"],
                     },
                     {
                         "name": "ZenRows_Usage_Monitor",
                         "task": "team_alerts.zenrows_monitor.zenrows_usage_monitor",
-                        # Daily usage check (every 3 h once ≥80%); alerts KAZ_AND_TEAM at 80%/95%
+                        # Daily usage check (every 3 h once ≥80%); alerts ADMIN_AND_TEAM at 80%/95%
                         # and when credits are projected to run out before renewal.
                         "crontab": crontab_map["zenrows_monitor_interval"],
                     },
@@ -167,13 +167,13 @@ class VehiclelistingConfig(AppConfig):
                     {
                         "name": "RDS_Backup_Monitor",
                         "task": "team_alerts.rds_monitor.rds_backup_monitor",
-                        # Sydney DB + Melbourne copy: latest restorable time > 1 h behind → KAZ_AND_TEAM.
+                        # Sydney DB + Melbourne copy: latest restorable time > 1 h behind → ADMIN_AND_TEAM.
                         "crontab": crontab_map["rds_monitor_interval"],
                     },
                     {
                         "name": "Weekly_Alert_Test_Email",
                         "task": "team_alerts.alerting.weekly_alert_test_email",
-                        # "[TEST]" email to KAZ_ONLY and KAZ_AND_TEAM once a week to prove alerts deliver.
+                        # "[TEST]" email to ADMIN_ONLY and ADMIN_AND_TEAM once a week to prove alerts deliver.
                         "crontab": crontab_map["weekly_alert_test"],
                     },
                 ]
