@@ -1,5 +1,5 @@
 """Scheduled-task monitor: overdue detection from each task's own crontab + grace,
-alert to KAZ_AND_TEAM via the central sender, [RESOLVED] after the task runs again.
+alert to ADMIN_AND_TEAM via the central sender, [RESOLVED] after the task runs again.
 
 Run: python src/manage.py test team_alerts.tests_schedule_monitor
 """
@@ -15,7 +15,7 @@ from django_celery_beat.models import CrontabSchedule, PeriodicTask
 from team_alerts import alerting
 from team_alerts import schedule_monitor as sm
 
-TEAM = ['kazp@citysubaru.com.au', 'team@example.com']
+TEAM = ['autorelister@gmail.com', 'team@example.com']
 
 
 class ScheduledTaskMonitorTests(TestCase):
@@ -27,7 +27,7 @@ class ScheduledTaskMonitorTests(TestCase):
             ALERT_REMIND_HOURS=24,
             SCHEDULE_MONITOR_GRACE_MINUTES=120,
             SCHEDULE_MONITOR_TASK_NAMES=['Check_Trial_Expiry', 'Clean_30_days_Old_logs'],
-            KAZ_AND_TEAM=TEAM,
+            ADMIN_AND_TEAM=TEAM,
         )
         ctx.enable()
         self.addCleanup(ctx.disable)

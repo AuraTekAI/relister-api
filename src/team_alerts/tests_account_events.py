@@ -16,14 +16,14 @@ from accounts.models import User
 from team_alerts import alerting
 from team_alerts.models import FacebookAccountEvent
 
-KAZ = ['kazp@citysubaru.com.au']
+ADMIN = ['autorelister@gmail.com']
 
 
 class FacebookAccountEventTests(TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
-        ctx = override_settings(KAZ_ONLY=KAZ, ALERT_STATE_FILE=os.path.join(self.tmp.name, 'alerts.json'), ALERT_REMIND_HOURS=24)
+        ctx = override_settings(ADMIN_ONLY=ADMIN, ALERT_STATE_FILE=os.path.join(self.tmp.name, 'alerts.json'), ALERT_REMIND_HOURS=24)
         ctx.enable()
         self.addCleanup(ctx.disable)
         self.dealer = User.objects.create_user(email='dealer@example.com', password='x', dealership_name='Motoroo')
@@ -62,7 +62,7 @@ class FacebookAccountEventTests(TestCase):
         self.assertTrue(ev.alerted)
         email.assert_called_once()
         kwargs = email.call_args.kwargs
-        self.assertEqual(kwargs['to'], KAZ)
+        self.assertEqual(kwargs['to'], ADMIN)
         self.assertEqual(kwargs['subject'], '[ALERT] Facebook security checkpoint — Motoroo')
         self.assertIn('2026-11-20 01:02:03 UTC', kwargs['body'])
         email.return_value.send.assert_called_once_with(fail_silently=False)

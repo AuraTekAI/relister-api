@@ -136,11 +136,11 @@ class TeamAlertView(APIView):
                 alert_type, user,
                 active_listings, inactive_listings, old_listings_count,
             )
-            # Facebook-related → KAZ_ONLY via the central sender. support@ is
+            # Facebook-related → ADMIN_ONLY via the central sender. support@ is
             # never used (Flashpost: recipient_suppressed). The log row — which
             # is also the once-per-day de-dup — is written ONLY when Flashpost
             # accepted the email, so a failed send is retried on the next report.
-            if not send_email('kaz', f"{subject} — {client_label}", body):
+            if not send_email('admin', f"{subject} — {client_label}", body):
                 logger.error(f"team-alerts: {alert_type} for {client_label} NOT delivered — not logged, will retry on next report.")
                 return Response({'status': 'not_sent'})
 

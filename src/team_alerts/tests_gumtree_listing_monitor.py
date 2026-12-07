@@ -18,7 +18,7 @@ from team_alerts import gumtree_listing_monitor as gm
 from team_alerts.models import TeamAlertLog
 from VehicleListing.models import GumtreeSyncRun
 
-KAZ = ['kazp@citysubaru.com.au']
+ADMIN = ['autorelister@gmail.com']
 
 
 class GumtreeListingMonitorTests(TestCase):
@@ -26,7 +26,11 @@ class GumtreeListingMonitorTests(TestCase):
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
         ctx = override_settings(
+<<<<<<< Updated upstream
             KAZ_ONLY=KAZ, GUMTREE_DROP_ALERT_RATIO=0.5,
+=======
+            ADMIN_ONLY=ADMIN, GUMTREE_DROP_ALERT_RATIO=0.5, GUMTREE_FETCH_FAIL_ALERT_AFTER=2,
+>>>>>>> Stashed changes
             ALERT_STATE_FILE=os.path.join(self.tmp.name, 'alerts.json'), ALERT_REMIND_HOURS=24,
         )
         ctx.enable()
@@ -77,7 +81,7 @@ class GumtreeListingMonitorTests(TestCase):
         self.assertTrue(any('Motoroo: 15 listings (dropped to 15 from 40)' in s for s in subjects))
         self.assertTrue(any('CarWow: 0 listings (returned 0 listings)' in s for s in subjects))
         for c in email.call_args_list:
-            self.assertEqual(c.kwargs['to'], KAZ)
+            self.assertEqual(c.kwargs['to'], ADMIN)
         email.return_value.send.assert_called_with(fail_silently=False)
         logs = TeamAlertLog.objects.filter(alert_type='gumtree_listing_drop').order_by('user_id')
         self.assertEqual([(l.user_id, l.active_listings, l.inactive_listings) for l in logs],
@@ -103,7 +107,7 @@ class GumtreeListingMonitorTests(TestCase):
         self.assertEqual(summary['fetch_alerts'], 1)
         email.assert_called_once()
         kwargs = email.call_args.kwargs
-        self.assertEqual(kwargs['to'], KAZ)
+        self.assertEqual(kwargs['to'], ADMIN)
         self.assertEqual(kwargs['subject'], '[ALERT] Gumtree check failing — Motoroo: 2 failed fetches in a row')
         self.assertIn('HTTP 402', kwargs['body'])
         email.return_value.send.assert_called_once_with(fail_silently=False)
