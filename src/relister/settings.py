@@ -695,11 +695,10 @@ STALE_DEALER_CHECK_HOUR_UTC = env.int('STALE_DEALER_CHECK_HOUR_UTC', default=22)
 STALE_DEALER_HOURS = env.float('STALE_DEALER_HOURS', default=24)
 STALE_DEALER_WEEKEND_HOURS = env.float('STALE_DEALER_WEEKEND_HOURS', default=72)
 # team_alerts/listing_comparison_monitor.py: daily ad-by-ad Gumtree ⇄ Facebook
-# comparison per dealer (missing cars, photo-count mismatches) → KAZ_ONLY.
-# The extension uploads at most FB_PHOTO_CAP photos, so a Gumtree ad with more
-# than that is expected to have exactly the cap on Facebook.
+# comparison per dealer (missing cars only) → KAZ_ONLY. Photo counts are NOT
+# compared: a dropped connection mid-upload can leave fewer photos on Facebook
+# and the listing is still valid, so that would only be noise.
 LISTING_COMPARE_HOUR_UTC = env.int('LISTING_COMPARE_HOUR_UTC', default=21)   # 07:00/08:00 Sydney
-LISTING_COMPARE_FB_PHOTO_CAP = env.int('LISTING_COMPARE_FB_PHOTO_CAP', default=18)
 LISTING_COMPARE_SNAPSHOT_MAX_AGE_HOURS = env.float('LISTING_COMPARE_SNAPSHOT_MAX_AGE_HOURS', default=24)
 
 # ── Infrastructure health check (team_alerts/tasks.py, every 5 min via Beat) ──

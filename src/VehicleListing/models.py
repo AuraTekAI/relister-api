@@ -248,8 +248,9 @@ class VehicleListing(models.Model):
     facebook_listing_id = models.CharField(max_length=128, null=True, blank=True)
     # Photos the extension actually attached to the Facebook listing at publish
     # time (sent with facebook_listing_id). Null = published by an extension
-    # build that did not report it. Compared daily against the Gumtree photo
-    # count (len(images)) by team_alerts/listing_comparison_monitor.py.
+    # build that did not report it. Recorded for reference only — nothing alerts
+    # on it, because a slow upload can legitimately attach fewer photos than we
+    # hold and the listing is still valid.
     facebook_photo_count = models.IntegerField(null=True, blank=True)
     status = models.CharField(max_length=255, null=True)
     is_relist = models.BooleanField(default=False)
