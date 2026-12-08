@@ -20,7 +20,7 @@ Each run:
                 when Redis — Celery's broker — is down and no Celery task can.
   2. Keeps a consecutive-failure count per target in UPTIME_STATE_FILE.
   3. After UPTIME_FAILURES_BEFORE_ALERT (2) failures in a row it emails
-     KAZ_AND_TEAM ONCE. website/api go through Flashpost (same API the
+     ADMIN_AND_TEAM ONCE. website/api go through Flashpost (same API the
      backend uses); redis goes through the Amazon SES fallback
      (ALERT_FALLBACK_SES_*, same keys as the backend .env) and only falls back
      to Flashpost when SES is not configured. Nothing more is sent while the
@@ -61,7 +61,7 @@ def load_env_file(path):
 
 def cfg():
     load_env_file(os.environ.get('UPTIME_ENV_FILE', os.path.join(HERE, 'uptime.env')))
-    recipients = [r.strip() for r in os.environ.get('KAZ_AND_TEAM', 'kazp@citysubaru.com.au').split(',') if r.strip()]
+    recipients = [r.strip() for r in os.environ.get('ADMIN_AND_TEAM', 'autorelister@gmail.com').split(',') if r.strip()]
     return {
         'targets': [
             # (name, url, is_up(status)[, transport])

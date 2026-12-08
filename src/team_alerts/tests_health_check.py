@@ -1,4 +1,4 @@
-"""Infrastructure health check: KAZ_AND_TEAM alerted after 2 consecutive
+"""Infrastructure health check: ADMIN_AND_TEAM alerted after 2 consecutive
 failures via the central sender, once; [RESOLVED] on recovery.
 
 Run: python src/manage.py test team_alerts.tests_health_check
@@ -12,7 +12,7 @@ from django.urls import reverse
 
 from team_alerts import alerting, tasks
 
-TEAM = ['kazp@citysubaru.com.au', 'dev@example.com']
+TEAM = ['autorelister@gmail.com', 'dev@example.com']
 
 
 class InfrastructureHealthCheckTests(TestCase):
@@ -23,7 +23,7 @@ class InfrastructureHealthCheckTests(TestCase):
             HEALTHCHECK_STATE_FILE=os.path.join(self.tmp.name, 'state.json'),
             ALERT_STATE_FILE=os.path.join(self.tmp.name, 'alerts.json'),
             HEALTHCHECK_FAILURES_BEFORE_ALERT=2,
-            KAZ_AND_TEAM=TEAM, ALERT_REMIND_HOURS=24,
+            ADMIN_AND_TEAM=TEAM, ALERT_REMIND_HOURS=24,
         )
         ctx.enable()
         self.addCleanup(ctx.disable)

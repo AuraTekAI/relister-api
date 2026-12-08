@@ -13,7 +13,7 @@ How the host (not the container) is measured
     skipped with a log line. `/` (the container overlay) is also reported, and
     on Docker it reflects the host disk that holds /var/lib/docker.
 
-Alert rules (emails go to KAZ_AND_TEAM through team_alerts.alerting, which
+Alert rules (emails go to ADMIN_AND_TEAM through team_alerts.alerting, which
 sends the first occurrence, a reminder after ALERT_REMIND_HOURS, an immediate
 email when the severity escalates, and a [RESOLVED] email on recovery)
   • Disk: WARNING when usage >= HOST_MONITOR_DISK_WARN_PCT (80), CRITICAL when

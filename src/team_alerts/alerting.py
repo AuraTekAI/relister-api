@@ -10,9 +10,9 @@ from. Every monitor calls `raise_alert` while a problem exists and
     fixed                 → "[RESOLVED] ..."          sent once, state cleared
 
 Recipient groups (lists in .env, comma-separated):
-    'kaz'   KAZ_ONLY      Gumtree, Facebook, restricted / checkpoint / logged-out
-    'team'  KAZ_AND_TEAM  website, database, Redis, disk, backups, email and
-                          image storage, scheduled tasks, ZenRows credits
+    'admin'  ADMIN_ONLY      Gumtree, Facebook, restricted / checkpoint / logged-out
+    'team'   ADMIN_AND_TEAM  website, database, Redis, disk, backups, email and
+                             image storage, scheduled tasks, ZenRows credits
 support@autorelister.com.au is never used: Flashpost rejects it
 (recipient_suppressed), so it is stripped from any list with a warning.
 
@@ -69,7 +69,7 @@ from django.utils import timezone
 logger = logging.getLogger('relister_views')
 
 SUPPRESSED_RECIPIENTS = {'support@autorelister.com.au'}
-GROUP_SETTINGS = {'kaz': 'KAZ_ONLY', 'team': 'KAZ_AND_TEAM'}
+GROUP_SETTINGS = {'admin': 'ADMIN_ONLY', 'team': 'ADMIN_AND_TEAM'}
 _TAG_RE = re.compile(r'^\s*\[(ALERT|WARNING|CRITICAL|STILL FAILING|RESOLVED|TEST)\]\s*', re.I)
 
 
@@ -80,11 +80,11 @@ def _setting(name, default):
 # ── recipients ───────────────────────────────────────────────────────────────
 
 def recipients(group):
-    """Addresses for a group name ('kaz' | 'team') or an explicit list."""
+    """Addresses for a group name ('admin' | 'team') or an explicit list."""
     if isinstance(group, (list, tuple)):
         raw = list(group)
     else:
-        raw = _setting(GROUP_SETTINGS.get(group, 'KAZ_ONLY'), ['kazp@citysubaru.com.au'])
+        raw = _setting(GROUP_SETTINGS.get(group, 'ADMIN_ONLY'), ['autorelister@gmail.com'])
     if isinstance(raw, str):
         raw = raw.split(',')
     out = []
@@ -347,7 +347,7 @@ _flashpost_errored = False
 
 def report_flashpost_error(status, detail, subject=None, to=None):
     """Called by relister/email_backend.py on every Flashpost delivery error.
-    Raises 'flashpost:<status>' to KAZ_AND_TEAM through Amazon SES."""
+    Raises 'flashpost:<status>' to ADMIN_AND_TEAM through Amazon SES."""
     global _flashpost_errored
     _flashpost_errored = True
     code = int(status) if str(status).isdigit() else 0
@@ -395,7 +395,7 @@ _s3_errored = False
 
 def report_s3_upload_failure(key, exc, bucket=None):
     """Called by VehicleListing/image_pipeline.py when a put_object fails.
-    Raises 's3:upload' to KAZ_AND_TEAM (suppressed while the outage continues)."""
+    Raises 's3:upload' to ADMIN_AND_TEAM (suppressed while the outage continues)."""
     global _s3_errored
     _s3_errored = True
     code = ''
@@ -443,7 +443,7 @@ def weekly_alert_test_email():
     opened = open_alerts()
     now = timezone.now().strftime('%Y-%m-%d %H:%M UTC')
     results = {}
-    for group in ('kaz', 'team'):
+    for group in ('admin', 'team'):
         to = recipients(group)
         lines = [
             'This is the weekly test of the AutoRelister alert system. If you received it, alert emails are working.',

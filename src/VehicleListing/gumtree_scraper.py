@@ -3,6 +3,7 @@ from zenrows import ZenRowsClient
 from .models import VehicleListing,GumtreeProfileListing,GumtreeSyncRun
 from .duplicate_matching import find_existing_vehicle
 from .image_pipeline import sync_listing_images
+from .make_normalizer import normalize_make
 from .vehicle_sync import spec_from_result, sync_vehicle_for_listing
 import logging
 import time
@@ -332,13 +333,38 @@ def get_gumtree_listing_details(listing_id):
         category_info = {item['name']: item['value'] for item in response_data.get("categoryInfo", [])}
         # Title may be absent on some listings — fall back to empty string rather than KeyError.
         title = (response_data.get("adHeadingData") or {}).get("title") or ""
+        # Make/Model extraction.
+        #
+        # Gumtree's "Make, Model" field glues the brand and the model together
+        # ("Land Rover Range Rover Evoque"); the model itself is read off the
+        # title. Taking only the FIRST word as the make broke every multi-word
+        # brand — "Land Rover" became make="Land", which is not a Facebook
+        # manufacturer, so the car dropped into Facebook's generic "Other"
+        # category. That form carries no Mileage / Body Style / Condition /
+        # Fuel Type / Transmission fields, which is why those cars failed with
+        # REQUIRED_FIELDS_EMPTY and the dropdowns were logged as not found: the
+        # fields were genuinely absent, not empty. One wrong make therefore
+        # produced six downstream symptoms.
+        #
+        # normalize_make() recovers the full brand from the make+model token
+        # stream and returns the model with the borrowed words removed, so
+        # ("Land", "Rover Range Rover Evoque P200") -> ("Land Rover", "Range
+        # Rover Evoque P200"). Single-word makes pass through unchanged.
         if category_info.get("Make, Model"):
             parts = category_info.get("Make, Model").split(" ", 1)  # Split into two parts at the first space
             make = parts[0]  # First part
             model = ' '.join(title.split(' ')[2:])
         else:
-            model=' '.join(title.split(' ')[2:])
             make=category_info.get("Make")
+            # This branch reads Gumtree's dedicated "Make" field, which already
+            # holds the complete brand. Dropping a fixed 2 words off the title
+            # ("<year> <make>") then left the tail of a multi-word brand stuck
+            # on the front of the model, so drop the year plus however many
+            # words the make actually occupies. Falls back to the original
+            # fixed 2 when there is no make to measure.
+            make_word_count = len((make or '').split())
+            model=' '.join(title.split(' ')[(1 + make_word_count) if make_word_count else 2:])
+        make, model = normalize_make(make, model)
         # Description can be missing — normalise to empty string so .splitlines()/.lower() are safe.
         description = response_data.get("description") or ""
 
@@ -494,6 +520,35 @@ def _record_gumtree_sync_run(user, seller_id, outcome, *, profile=None, source='
         logging.error(f"Failed to record GumtreeSyncRun for seller {seller_id}: {record_error}")
 
 
+def _zenrows_params():
+    """Extra ZenRows parameters from GUMTREE_ZENROWS_PARAMS ("k=v,k=v"), e.g.
+    premium_proxy=true — the stronger scraper setting tested against rejections."""
+    raw = getattr(settings, 'GUMTREE_ZENROWS_PARAMS', '') or ''
+    params = {}
+    for pair in str(raw).split(','):
+        if '=' in pair:
+            k, v = pair.split('=', 1)
+            if k.strip():
+                params[k.strip()] = v.strip()
+    return params
+
+
+def _zr_get(client, url, headers):
+    """client.get with the configured extra params (omitted when none, so the
+    plain request is byte-for-byte what it was before)."""
+    params = _zenrows_params()
+    if params:
+        return client.get(url, headers=headers, params=dict(params))
+    return client.get(url, headers=headers)
+
+
+def _reject_detail(label, response):
+    """'<label> HTTP <code>: <body excerpt>' — the exact rejection text (ZenRows
+    error JSON / Gumtree block page) is kept so the cause can be confirmed."""
+    body = ' '.join(str(getattr(response, 'text', '') or '').split())[:300]
+    return f"{label} HTTP {response.status_code}" + (f": {body}" if body else '')
+
+
 def fetch_current_gumtree_ad_ids(seller_id):
     """Fetch ONLY the current Gumtree ad ids for a seller profile, in a small
     request, without touching the DB or starting the detail thread.
@@ -516,18 +571,18 @@ def fetch_current_gumtree_ad_ids(seller_id):
         client = ZenRowsClient(settings.ZENROWS_API_KEY)
         base_url = f"https://gt-api.gumtree.com.au/web/user-profile-service/{seller_id}/listings"
         json_headers = {"Accept": "application/json"}
-        initial = client.get(f"{base_url}?page=0&size=1", headers=json_headers)
+        initial = _zr_get(client, f"{base_url}?page=0&size=1", json_headers)
         if initial.status_code != 200:
-            return False, set(), initial.status_code, f"count request HTTP {initial.status_code}"
+            return False, set(), initial.status_code, _reject_detail('count request', initial)
         try:
             total_count = initial.json().get("totalCount", 0)
         except ValueError:
             return False, set(), initial.status_code, "count request returned non-JSON"
         if total_count == 0:
             return True, set(), initial.status_code, None
-        full = client.get(f"{base_url}?page=0&size={total_count}", headers=json_headers)
+        full = _zr_get(client, f"{base_url}?page=0&size={total_count}", json_headers)
         if full.status_code != 200:
-            return False, set(), full.status_code, f"listings request HTTP {full.status_code}"
+            return False, set(), full.status_code, _reject_detail('listings request', full)
         try:
             listings = full.json().get("profileListingList", [])
         except ValueError:
@@ -572,14 +627,14 @@ def get_gumtree_listings(profile_url,user,source='cron'):
     try:
         # Get total count of listings
         initial_url = f"{base_url}?page=0&size=1"
-        initial_response = client.get(initial_url, headers=json_headers)
+        initial_response = _zr_get(client, initial_url, json_headers)
         if initial_response.status_code != 200:
             logging.error(f"seller id is not valid {initial_response.status_code}")
             # A non-200 here (e.g. ZenRows 402 quota) is a FETCH FAILURE, not an
             # empty profile — record it so downstream never reads "0 ads" as truth.
             _record_gumtree_sync_run(user, seller_id, 'failed', source=source,
                                      http_status=initial_response.status_code,
-                                     error_detail=f"count request HTTP {initial_response.status_code}")
+                                     error_detail=_reject_detail('count request', initial_response))
             return False,"Invalid seller ID"
 
         try:
@@ -603,12 +658,12 @@ def get_gumtree_listings(profile_url,user,source='cron'):
 
         # Fetch all listings
         full_url = f"{base_url}?page=0&size={total_count}"
-        full_response = client.get(full_url, headers=json_headers)
+        full_response = _zr_get(client, full_url, json_headers)
         if full_response.status_code != 200:
             logging.error(f"seller id is not valid {full_response.status_code}")
             _record_gumtree_sync_run(user, seller_id, 'failed', source=source,
                                      http_status=full_response.status_code,
-                                     error_detail=f"listings request HTTP {full_response.status_code}")
+                                     error_detail=_reject_detail('listings request', full_response))
             return False,"seller id is not valid"
 
         try:

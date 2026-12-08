@@ -18,7 +18,7 @@ def conf(tmpdir, **over):
         ],
         'timeout': 5.0, 'failures_before_alert': 2,
         'state_file': os.path.join(tmpdir, 'state.json'),
-        'recipients': ['kazp@citysubaru.com.au', 'team@example.com'],
+        'recipients': ['autorelister@gmail.com', 'team@example.com'],
         'from_email': 'hello@autorelister.com.au', 'flashpost_url': 'https://fp.example', 'flashpost_key': 'k',
         'notify_recovery': True,
     }
@@ -121,7 +121,7 @@ class UptimeCheckTests(unittest.TestCase):
         self.assertTrue(ok)
         self.assertEqual(captured['url'], 'https://fp.example/v1/send')
         self.assertEqual(captured['auth'], 'Bearer k')
-        self.assertIn(b'"to": ["kazp@citysubaru.com.au", "team@example.com"]', captured['body'])
+        self.assertIn(b'"to": ["autorelister@gmail.com", "team@example.com"]', captured['body'])
 
     def test_missing_flashpost_config_does_not_crash(self):
         c = conf(self.tmp.name, flashpost_url='', flashpost_key='')
@@ -179,7 +179,7 @@ class UptimeCheckTests(unittest.TestCase):
         self.assertRegex(captured['date'], r'^\d{8}T\d{6}Z$')
         self.assertIn('Action=SendEmail', captured['body'])
         self.assertIn('Source=alerts%40autorelister.com.au', captured['body'])
-        self.assertIn('Destination.ToAddresses.member.1=kazp%40citysubaru.com.au', captured['body'])
+        self.assertIn('Destination.ToAddresses.member.1=autorelister%40gmail.com', captured['body'])
         self.assertIn('Destination.ToAddresses.member.2=team%40example.com', captured['body'])
         self.assertIn('Message.Subject.Data=Redis+down', captured['body'])
         self.assertNotIn('fp.example', captured['url'])
@@ -228,9 +228,9 @@ class UptimeCheckTests(unittest.TestCase):
     def test_env_file_loader(self):
         path = os.path.join(self.tmp.name, 'uptime.env')
         with open(path, 'w') as fh:
-            fh.write('# comment\nKAZ_AND_TEAM=a@x.com, b@x.com\nUPTIME_FAILURES_BEFORE_ALERT="3"\n')
+            fh.write('# comment\nADMIN_AND_TEAM=a@x.com, b@x.com\nUPTIME_FAILURES_BEFORE_ALERT="3"\n')
         with mock.patch.dict(os.environ, {'UPTIME_ENV_FILE': path}, clear=False):
-            for k in ('KAZ_AND_TEAM', 'UPTIME_FAILURES_BEFORE_ALERT'):
+            for k in ('ADMIN_AND_TEAM', 'UPTIME_FAILURES_BEFORE_ALERT'):
                 os.environ.pop(k, None)
             c = uc.cfg()
         self.assertEqual(c['recipients'], ['a@x.com', 'b@x.com'])

@@ -33,6 +33,7 @@ affected. Only a schedule whose hour field is "*" escaped, every hour matching
 either way — which is why the monitor's own hourly row never alerted falsely.
 
 Alerts go to KAZ_AND_TEAM through team_alerts.alerting: one email when a task
+Alerts go to ADMIN_AND_TEAM through team_alerts.alerting: one email when a task
 first becomes overdue, a reminder after ALERT_REMIND_HOURS if it is still
 overdue, and a [RESOLVED] email once it has run again.
 

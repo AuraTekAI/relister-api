@@ -3,7 +3,7 @@
 Beat task `RDS_Backup_Monitor` (`team_alerts/rds_monitor.py`) runs every 30
 minutes and reads the **latest restorable time** of the Sydney database and
 the Melbourne copy. If either is more than 60 minutes behind now, or cannot be
-read at all, `KAZ_AND_TEAM` gets an alert through the central alert system
+read at all, `ADMIN_AND_TEAM` gets an alert through the central alert system
 (one email, a reminder after 24 h, `[RESOLVED]` when it catches up).
 
 ## 1. Create the read-only IAM user (once, in the AWS console or CLI)

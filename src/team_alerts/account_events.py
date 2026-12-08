@@ -11,7 +11,7 @@ POST /api/team-alerts/fb-account-events/     (extension, authenticated dealer)
 
 Every report is stored as a FacebookAccountEvent (dealer, issue type, exact
 timestamp). A `detected` report raises the alert 'fb:<issue>:<dealer id>'
-through team_alerts.alerting (KAZ_ONLY): the first report emails Kaz, repeats
+through team_alerts.alerting (ADMIN_ONLY): the first report emails Kaz, repeats
 while the issue is open are suppressed (a reminder goes out only after
 ALERT_REMIND_HOURS), and a `resolved` report sends the [RESOLVED] email.
 `alerted` on the stored event is True only when an email was actually sent.
@@ -116,7 +116,7 @@ def facebook_account_event(request):
     suppressed = False
     if status == 'detected':
         subject, body = _alert_email(event)
-        result = raise_alert(_alert_key(event), 'kaz', subject, body)
+        result = raise_alert(_alert_key(event), 'admin', subject, body)
         alerted = result in ('sent', 'reminded', 'escalated')
         suppressed = result == 'suppressed'
         if alerted:
