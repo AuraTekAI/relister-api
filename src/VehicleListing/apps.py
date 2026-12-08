@@ -30,7 +30,19 @@ class VehiclelistingConfig(AppConfig):
             if getattr(sender, 'name', None) != 'VehicleListing':
                 return
             try:
-                # Define all required crontab times
+                # Define all required crontab times.
+                #
+                # TIMEZONE — these hours are NOT UTC, whatever the names below say.
+                # get_or_create() never passes `timezone`, so each row takes
+                # CrontabSchedule's default, which is CELERY_TIMEZONE. The rows
+                # live in production with timezone=Australia/Perth (UTC+8), so
+                # "hour='3,8'" fires at 19:00 and 00:00 UTC, not 03:00 and 08:00.
+                # src/.env now says CELERY_TIMEZONE=UTC, but get_or_create matches
+                # on minute/hour only, so the existing Perth rows are reused and
+                # keep their stored timezone — a fresh database would create them
+                # as UTC and every task would run 8 hours earlier. Reconcile this
+                # deliberately (and tell the client), not by editing a comment.
+                # The key names are left as-is so the diff stays reviewable.
                 crontab_map = {
                     "twice_daily_3am_8am_utc": CrontabSchedule.objects.get_or_create(minute='0', hour='3,8')[0],
                     # Gumtree check hours from GUMTREE_CHECK_HOURS_UTC (default "3,8,13" — 3 am, 8 am and 1 pm Perth).
