@@ -20,6 +20,7 @@ import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
 import { isInitializeRequest } from '@modelcontextprotocol/sdk/types.js';
 import { registerTools, verifyAdminCredentials, loginService } from './tools.js';
+import { registerDbTools } from './dbTools.js';
 
 const PORT = parseInt(process.env.PORT || '9090', 10);
 const ISSUER = (process.env.MCP_PUBLIC_URL || 'https://mcp.autorelister.com.au').replace(/\/+$/, '');
@@ -41,6 +42,7 @@ function s256(verifier) {
 function buildMcpServer() {
   const server = new McpServer({ name: 'relister-debug', version: '1.0.0' });
   registerTools(server);
+  registerDbTools(server);
   return server;
 }
 
