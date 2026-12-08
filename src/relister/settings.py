@@ -577,7 +577,7 @@ ALERT_REMIND_HOURS = env.float('ALERT_REMIND_HOURS', default=24)
 ALERT_RESOLVE_GRACE_MINUTES = env.float('ALERT_RESOLVE_GRACE_MINUTES', default=10)
 ALERT_STATE_FILE = env('ALERT_STATE_FILE', default=os.path.join(LOG_DIR, 'alert_state.json'))
 # Fallback transport for alerts ABOUT Flashpost (403 sending suspended, 422
-# recipient suppressed, network errors): Amazon SES in Kaz's AWS account.
+# recipient suppressed, network errors): Amazon SES in admin's AWS account.
 # The SES sender address must be verified in that account.
 ALERT_FALLBACK_SES_REGION = env('ALERT_FALLBACK_SES_REGION', default='')
 ALERT_FALLBACK_SES_ACCESS_KEY_ID = env('ALERT_FALLBACK_SES_ACCESS_KEY_ID', default='')
@@ -640,7 +640,7 @@ ZENROWS_MONITOR_CRIT_PCT = env.int('ZENROWS_MONITOR_CRIT_PCT', default=95)
 ZENROWS_MONITOR_PROJECTION_MIN_ELAPSED_PCT = env.int('ZENROWS_MONITOR_PROJECTION_MIN_ELAPSED_PCT', default=10)
 ZENROWS_MONITOR_STATE_FILE = env('ZENROWS_MONITOR_STATE_FILE', default=os.path.join(LOG_DIR, 'zenrows_monitor_state.json'))
 
-# ── Failure-spike + Facebook account issue alerts (Kaz only) ─────────────────
+# ── Failure-spike + Facebook account issue alerts (admin only) ─────────────────
 # team_alerts/failure_monitor.py: per kind (publish / delete / form_fill), the
 # failures in the last WINDOW are a spike when >= MIN_COUNT and >= FACTOR × the
 # average per-window count over the previous BASELINE_DAYS. One email per spike.
@@ -658,22 +658,16 @@ FAILURE_SPIKE_STATE_FILE = env('FAILURE_SPIKE_STATE_FILE', default=os.path.join(
 # dealer returning 0 listings or fewer than this fraction of their previous run
 # is reported to ADMIN_ONLY (failed fetches are skipped, never read as 0).
 GUMTREE_DROP_ALERT_RATIO = env.float('GUMTREE_DROP_ALERT_RATIO', default=0.5)
-<<<<<<< Updated upstream
-# A dealer whose Gumtree fetch fails this many times in a row → one KAZ_ONLY
-# email, nothing more until a fetch succeeds again.
-GUMTREE_FETCH_FAIL_ALERT_AFTER = env.int('GUMTREE_FETCH_FAIL_ALERT_AFTER', default=2)
-
-# These monitors are not tasks.py modules, so tell Celery to import them.
-CELERY_IMPORTS = ('team_alerts.alerting', 'team_alerts.host_monitor', 'team_alerts.schedule_monitor', 'team_alerts.zenrows_monitor', 'team_alerts.failure_monitor', 'team_alerts.rds_monitor')
-=======
 # A dealer whose Gumtree fetch fails this many times in a row → one ADMIN_ONLY
 # email, nothing more until a fetch succeeds again. Default 3 = the scheduled
 # attempt plus both retries below, so the email means "failed after all retries".
 GUMTREE_FETCH_FAIL_ALERT_AFTER = env.int('GUMTREE_FETCH_FAIL_ALERT_AFTER', default=3)
 # ── Scheduled Gumtree check (VehicleListing/tasks.py) ────────────────────────
-# Hours (UTC, comma-separated) the Check_Gumtree_Profile_Re-Listings task runs;
-# add a third (e.g. "3,8,13") for an extra daily check.
-GUMTREE_CHECK_HOURS_UTC = env('GUMTREE_CHECK_HOURS_UTC', default='3,8')
+# Hours (comma-separated, in the Beat schedule's timezone — Australia/Perth)
+# the Check_Gumtree_Profile_Re-Listings task runs. 3 and 8 cover the morning;
+# 13 (1 pm Perth = 4 pm Sydney) catches cars listed during the business day
+# while dealers still have working hours left to publish them.
+GUMTREE_CHECK_HOURS_UTC = env('GUMTREE_CHECK_HOURS_UTC', default='3,8,13')
 # Dealers are spread over about this many minutes with random gaps instead of
 # being hit back-to-back (fewer Gumtree/ZenRows rejections). 0 = old 1–3 s gaps.
 GUMTREE_CHECK_SPREAD_MINUTES = env.float('GUMTREE_CHECK_SPREAD_MINUTES', default=25)
@@ -703,13 +697,11 @@ STALE_DEALER_CHECK_HOUR_UTC = env.int('STALE_DEALER_CHECK_HOUR_UTC', default=22)
 STALE_DEALER_HOURS = env.float('STALE_DEALER_HOURS', default=24)
 STALE_DEALER_WEEKEND_HOURS = env.float('STALE_DEALER_WEEKEND_HOURS', default=72)
 # team_alerts/listing_comparison_monitor.py: daily ad-by-ad Gumtree ⇄ Facebook
-# comparison per dealer (missing cars, photo-count mismatches) → ADMIN_ONLY.
-# The extension uploads at most FB_PHOTO_CAP photos, so a Gumtree ad with more
-# than that is expected to have exactly the cap on Facebook.
+# comparison per dealer (missing cars only) → ADMIN_ONLY. Photo counts are NOT
+# compared: a dropped connection mid-upload can leave fewer photos on Facebook
+# and the listing is still valid, so that would only be noise.
 LISTING_COMPARE_HOUR_UTC = env.int('LISTING_COMPARE_HOUR_UTC', default=21)   # 07:00/08:00 Sydney
-LISTING_COMPARE_FB_PHOTO_CAP = env.int('LISTING_COMPARE_FB_PHOTO_CAP', default=18)
 LISTING_COMPARE_SNAPSHOT_MAX_AGE_HOURS = env.float('LISTING_COMPARE_SNAPSHOT_MAX_AGE_HOURS', default=24)
->>>>>>> Stashed changes
 
 # ── Infrastructure health check (team_alerts/tasks.py, every 5 min via Beat) ──
 # Database + Redis are checked; after this many consecutive failures the alert

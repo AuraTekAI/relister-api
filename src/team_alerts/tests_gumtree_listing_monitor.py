@@ -1,5 +1,5 @@
 """Gumtree listing-count monitor: 0 listings or < 50% of the previous run →
-Kaz-only alert via the central sender (one per dealer/profile); failed fetches
+admin-only alert via the central sender (one per dealer/profile); failed fetches
 skipped; no repeats while the condition persists; [RESOLVED] after a normal run.
 
 Run: python src/manage.py test team_alerts.tests_gumtree_listing_monitor
@@ -26,11 +26,7 @@ class GumtreeListingMonitorTests(TestCase):
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
         ctx = override_settings(
-<<<<<<< Updated upstream
-            KAZ_ONLY=KAZ, GUMTREE_DROP_ALERT_RATIO=0.5,
-=======
             ADMIN_ONLY=ADMIN, GUMTREE_DROP_ALERT_RATIO=0.5, GUMTREE_FETCH_FAIL_ALERT_AFTER=2,
->>>>>>> Stashed changes
             ALERT_STATE_FILE=os.path.join(self.tmp.name, 'alerts.json'), ALERT_REMIND_HOURS=24,
         )
         ctx.enable()

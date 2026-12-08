@@ -1,4 +1,4 @@
-"""Dealer data not refreshed for 24 h on a working day → Kaz alert via the
+"""Dealer data not refreshed for 24 h on a working day → admin alert via the
 central sender (initial, reminder after 24 h, resolved); weekends skipped and
 Monday looks back over the weekend for the extension.
 

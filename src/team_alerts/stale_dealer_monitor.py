@@ -1,5 +1,5 @@
 """
-Stale dealer data: alert Kaz when a dealer's Gumtree ads have not been fetched,
+Stale dealer data: alert admin when a dealer's Gumtree ads have not been fetched,
 or their extension has not reported in, for more than 24 hours on a working day.
 
 Nothing new is stored — both timestamps already exist:
@@ -101,7 +101,7 @@ def _extension_email(dealer, user, sync, now):
         f"Extension version: {sync.extension_version or 'unknown'}",
         '',
         'While the extension is not running nothing is published, relisted or checked on Facebook for this dealer.',
-        'Kaz → dealer: is Chrome open with the extension side panel on, and are they logged in?',
+        'admin → dealer: is Chrome open with the extension side panel on, and are they logged in?',
     ]) + '\n'
     return subject, body
 

@@ -26,6 +26,9 @@ EXPECTED_TASKS = {
     'Failure_Spike_Monitor',
     'RDS_Backup_Monitor',
     'Weekly_Alert_Test_Email',
+    'Daily_Listing_Comparison',
+    'Daily_Stale_Dealer_Check',
+    'Daily_Gumtree_Missing_Ads_Check',
 }
 
 

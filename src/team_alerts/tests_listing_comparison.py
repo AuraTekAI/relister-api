@@ -1,6 +1,9 @@
-"""Daily Gumtree ⇄ Facebook ad-by-ad comparison → one Kaz email per dealer
-naming each car and its issue (missing on Facebook, unmatched on Facebook,
-photo-count mismatch with the 18-photo Facebook cap taken into account).
+"""Daily Gumtree ⇄ Facebook ad-by-ad comparison → one admin email per dealer
+naming each car and its issue (missing on Facebook, unmatched on Facebook).
+
+Photo counts are deliberately NOT compared — a slow or dropped upload can leave
+fewer photos on Facebook and that listing is still valid — so there are tests
+below proving a photo difference raises nothing, in either direction.
 
 Run: python src/manage.py test team_alerts.tests_listing_comparison
 """
@@ -26,31 +29,9 @@ def imgs(n):
     return [f"https://img.example/{i}.jpg" for i in range(n)]
 
 
-class PhotoRuleTests(TestCase):
-    def test_expected_count_respects_cap_and_failed_downloads(self):
-        self.assertEqual(lc.expected_facebook_photos(25, None, 18), 18)   # more than the cap → cap
-        self.assertEqual(lc.expected_facebook_photos(10, None, 18), 10)   # under the cap → all
-        self.assertEqual(lc.expected_facebook_photos(10, 7, 18), 7)       # 3 failed to download
-        self.assertEqual(lc.expected_facebook_photos(25, 20, 18), 18)
-
-    def test_photo_issue(self):
-        self.assertIsNone(lc.photo_issue(25, None, 18, 18))   # 25 on Gumtree, 18 on FB = correct
-        self.assertIsNone(lc.photo_issue(10, None, 10, 18))
-        self.assertIsNone(lc.photo_issue(10, None, None, 18))  # unknown FB count → not judged
-        code, text = lc.photo_issue(25, None, 12, 18)
-        self.assertEqual(code, 'fewer_photos')
-        self.assertIn('has 12 photos but should have 18', text)
-        self.assertIn('Gumtree 25', text)
-        code, text = lc.photo_issue(10, 7, 5, 18)
-        self.assertEqual(code, 'fewer_photos')
-        self.assertIn('3 failed to download, so 7 expected', text)
-        code, text = lc.photo_issue(6, None, 9, 18)               # Gumtree ad lost photos
-        self.assertEqual(code, 'more_photos')
-
-
 class ListingComparisonTests(TestCase):
     def setUp(self):
-        ctx = override_settings(ADMIN_ONLY=ADMIN, LISTING_COMPARE_FB_PHOTO_CAP=18, LISTING_COMPARE_SNAPSHOT_MAX_AGE_HOURS=24)
+        ctx = override_settings(ADMIN_ONLY=ADMIN, LISTING_COMPARE_SNAPSHOT_MAX_AGE_HOURS=24)
         ctx.enable()
         self.addCleanup(ctx.disable)
         self.dealer = User.objects.create_user(email='dealer@example.com', password='x', dealership_name='Motoroo')
@@ -76,7 +57,7 @@ class ListingComparisonTests(TestCase):
         return summary, email_cls
 
     def test_everything_matching_sends_nothing(self):
-        a = self._car('ad-1', photos=25, fb_id='f1', fb_photos=18)   # capped at 18 = correct
+        a = self._car('ad-1', photos=25, fb_id='f1', fb_photos=18)
         b = self._car('ad-2', photos=8, fb_id='f2', fb_photos=8)
         self._fb('f1', matched=a); self._fb('f2', matched=b)
         summary, email = self._run()
@@ -86,28 +67,44 @@ class ListingComparisonTests(TestCase):
 
     def test_each_issue_is_named_in_one_email_per_dealer(self):
         missing = self._car('ad-missing', fb_id='gone', make='Mazda', model='CX-5')
-        fewer = self._car('ad-fewer', photos=25, fb_id='f-fewer', fb_photos=12, make='Ford', model='Ranger')
         ok = self._car('ad-ok', photos=10, fb_id='f-ok', fb_photos=10)
-        unknown = self._car('ad-unknown', photos=10, fb_id='f-unk', fb_photos=None, make='Kia', model='Sportage')
-        self._fb('f-fewer', matched=fewer); self._fb('f-ok', matched=ok); self._fb('f-unk', matched=unknown)
+        self._fb('f-ok', matched=ok)
         self._fb('f-stranger', matched=None, title='2015 Holden Commodore')
         summary, email = self._run()
         email.assert_called_once()
         kw = email.call_args.kwargs
         self.assertEqual(kw['to'], ADMIN)
-        self.assertEqual(kw['subject'], '[ALERT] Listing mismatches — Motoroo: 3 issue(s)')
+        self.assertEqual(kw['subject'], '[ALERT] Listing mismatches — Motoroo: 2 issue(s)')
         body = kw['body']
         self.assertIn(f"2018 Mazda CX-5 (id {missing.id}, Gumtree ad ad-missing, FB id gone)", body)
         self.assertIn('NOT ON FACEBOOK (1)', body)
-        self.assertIn('FEWER PHOTOS ON FACEBOOK THAN EXPECTED (1)', body)
-        self.assertIn('2018 Ford Ranger', body)
-        self.assertIn('has 12 photos but should have 18 (Gumtree 25; Facebook cap is 18)', body)
         self.assertIn('ON FACEBOOK BUT NOT MATCHED TO A GUMTREE AD (1)', body)
         self.assertIn('2015 Holden Commodore (FB id f-stranger', body)
         self.assertNotIn('Toyota Corolla', body)          # the correct car is not listed
-        self.assertIn('1 car(s) have no Facebook photo count yet', body)
-        self.assertNotIn('Kia Sportage', body)
         self.assertEqual(summary['emails'], 1)
+
+    def test_photo_count_differences_are_never_reported(self):
+        """A car present on both sides is fine whatever its photo count is: a
+        slow or dropped upload (15 held, 10 attached) is a valid listing, and
+        an older build that reported no count at all is not an issue either."""
+        fewer = self._car('ad-fewer', photos=15, fb_id='f-fewer', fb_photos=10, make='Ford', model='Ranger')
+        way_fewer = self._car('ad-few', photos=25, fb_id='f-few', fb_photos=2, make='Isuzu', model='D-Max')
+        more = self._car('ad-more', photos=6, fb_id='f-more', fb_photos=9, make='Honda', model='CR-V')
+        unknown = self._car('ad-unknown', photos=10, fb_id='f-unk', fb_photos=None, make='Kia', model='Sportage')
+        none_at_all = self._car('ad-zero', photos=12, fb_id='f-zero', fb_photos=0, make='Subaru', model='Outback')
+        for car in (fewer, way_fewer, more, unknown, none_at_all):
+            self._fb(car.facebook_listing_id, matched=car)
+        summary, email = self._run()
+        email.assert_not_called()
+        self.assertEqual(summary['issues'], 0)
+
+    def test_the_email_never_mentions_photos(self):
+        self._car('ad-missing', make='Mazda', model='CX-5')
+        short = self._car('ad-short', photos=15, fb_id='f-short', fb_photos=10)
+        self._fb('f-short', matched=short)
+        _, email = self._run()
+        body = email.call_args.kwargs['body'].lower()
+        self.assertNotIn('photo', body)
 
     def test_match_by_stored_facebook_id_when_snapshot_is_unmatched(self):
         car = self._car('ad-1', photos=10, fb_id='f1', fb_photos=10)
@@ -130,7 +127,9 @@ class ListingComparisonTests(TestCase):
         self.assertIn('needs manual recovery', body)
         self.assertIn('NOT ON FACEBOOK (2)', body)
 
-    def test_failed_downloads_lower_the_expected_count(self):
+    def test_failed_downloads_are_not_an_issue_either(self):
+        """Photos that never downloaded used to feed the expected count; now
+        they are simply ignored, so a car with failed slots still raises nothing."""
         car = self._car('ad-1', photos=10, fb_id='f1', fb_photos=7)
         hosted = HostedImage.objects.create(content_hash='h' * 64)
         for i in range(10):
@@ -140,7 +139,7 @@ class ListingComparisonTests(TestCase):
                 hosted_image=hosted if i < 7 else None)
         self._fb('f1', matched=car)
         _, email = self._run()
-        email.assert_not_called()   # 7 uploaded of 7 that downloaded = correct
+        email.assert_not_called()
 
     def test_sold_and_pending_cars_are_not_expected_on_facebook(self):
         self._car('ad-sold', sales=True, status='sold')

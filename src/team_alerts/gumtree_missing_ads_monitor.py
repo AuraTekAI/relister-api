@@ -1,7 +1,7 @@
 """
 Daily Gumtree ⇄ database check: for every dealer with a Gumtree profile,
 compare the ads Gumtree returned with the rows we hold, automatically re-sync
-the dealer when ads are missing, and alert Kaz when ads are STILL missing a
+the dealer when ads are missing, and alert admin when ads are STILL missing a
 day later.
 
 Data: VehicleListing/gumtree_reconciliation.build_gumtree_reconciliation (the

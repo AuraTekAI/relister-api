@@ -1,5 +1,5 @@
 """Daily Gumtree ⇄ database check: missing ads trigger an automatic re-sync;
-ads still missing a day later alert Kaz once; [RESOLVED] when nothing is missing.
+ads still missing a day later alert admin once; [RESOLVED] when nothing is missing.
 
 Run: python src/manage.py test team_alerts.tests_gumtree_missing_ads --settings=relister.settings_test
 """

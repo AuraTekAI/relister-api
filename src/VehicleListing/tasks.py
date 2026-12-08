@@ -440,22 +440,78 @@ image_logger = logging.getLogger('vehicle_image_pipeline')
 #
 #     logger.info("Completed all pending Facebook listings.")
 #
+def _gumtree_gap_seconds(dealer_count):
+    """Random gap between two dealers' Gumtree fetches so a batch is spread over
+    about GUMTREE_CHECK_SPREAD_MINUTES (0.5×–1.5× the even share each), instead
+    of every dealer being hit within 1–2 minutes. 0 = the old 1–3 s gaps."""
+    spread = float(getattr(settings, 'GUMTREE_CHECK_SPREAD_MINUTES', 25) or 0) * 60
+    if spread <= 0:
+        return random.randint(settings.SIMPLE_DELAY_START_TIME, settings.SIMPLE_DELAY_END_TIME)
+    share = spread / max(1, dealer_count)
+    return random.uniform(0.5 * share, 1.5 * share)
+
+
+def _gumtree_retry_delays():
+    """Minutes after which a failed fetch is retried, in order (default 15, 60)."""
+    out = []
+    for v in getattr(settings, 'GUMTREE_FETCH_RETRY_DELAYS_MINUTES', ['15', '60']) or []:
+        try:
+            m = float(v)
+        except (TypeError, ValueError):
+            continue
+        if m > 0:
+            out.append(m)
+    return out
+
+
+def _gumtree_fetch_failed(user, since):
+    """True when the fetch recorded for this dealer since `since` FAILED (ZenRows /
+    network / parse error). An 'empty' profile is a successful fetch — not retried."""
+    from VehicleListing.models import GumtreeSyncRun
+    run = GumtreeSyncRun.objects.filter(user=user, created_at__gte=since).order_by('-created_at').first()
+    return bool(run and run.outcome == 'failed')
+
+
+def _schedule_gumtree_retry(profile, attempt):
+    """Queue retry number `attempt` (1-based) for a dealer whose fetch just failed.
+    attempt 1..len(delays) → the retries; the next one → the extra check before
+    the next scheduled run (GUMTREE_FETCH_EXTRA_CHECK_MINUTES); after that, stop.
+    Returns the delay in minutes, or None when nothing more is scheduled."""
+    delays = _gumtree_retry_delays()
+    extra = float(getattr(settings, 'GUMTREE_FETCH_EXTRA_CHECK_MINUTES', 120) or 0)
+    if attempt <= len(delays):
+        minutes, label = delays[attempt - 1], f"retry {attempt}/{len(delays)}"
+    elif attempt == len(delays) + 1 and extra > 0:
+        minutes, label = extra, 'extra check before the next scheduled run'
+    else:
+        logger.error(f"Gumtree fetch for {profile.user.email} still failing after all retries — no more attempts until the next scheduled run.")
+        return None
+    retry_gumtree_profile_check.apply_async(args=[profile.id, attempt], countdown=minutes * 60)
+    logger.warning(f"Gumtree fetch failed for {profile.user.email}: {label} in {minutes:g} min.")
+    return minutes
+
+
 @shared_task(bind=True, base=CustomExceptionHandler,queue='relister_queue')
 def check_gumtree_profile_relisting_task(self):
     """Check gumtree profile relisting"""
     logger.info("Checking gumtree profile relisting")
     batch_started_at = timezone.now()  # GumtreeSyncRun rows from this batch are >= this
-    gumtree_profile_listings = GumtreeProfileListing.objects.all()
+    gumtree_profile_listings = list(GumtreeProfileListing.objects.all())
     if gumtree_profile_listings:
         for gumtree_profile_listing in gumtree_profile_listings:
-            time.sleep(random.randint(settings.SIMPLE_DELAY_START_TIME, settings.SIMPLE_DELAY_END_TIME))
+            time.sleep(_gumtree_gap_seconds(len(gumtree_profile_listings)))
             logger.info(f"Checking gumtree profile relisting for the user {gumtree_profile_listing.user.email}")
             if gumtree_profile_listing.user.is_approved:
+                started = timezone.now()
                 result, message = get_gumtree_listings(gumtree_profile_listing.url,gumtree_profile_listing.user)
                 if result:
                     logger.info(message)
                 else:
                     logger.error(message)
+                    # A FAILED fetch (not an empty profile) is retried: ~15 min, ~1 h,
+                    # then one extra check before the next scheduled run.
+                    if _gumtree_fetch_failed(gumtree_profile_listing.user, started):
+                        _schedule_gumtree_retry(gumtree_profile_listing, 1)
             else:
                 logger.error(f"User is not approved {gumtree_profile_listing.user.email}")
     # Listing-count monitoring (Kaz alert on 0 or a >50% drop vs the previous run).
@@ -465,6 +521,31 @@ def check_gumtree_profile_relisting_task(self):
         monitor_gumtree_listing_counts(since=batch_started_at)
     except Exception as monitor_error:
         logger.error(f"Gumtree listing-count monitor failed: {monitor_error}")
+
+
+@shared_task(bind=True, base=CustomExceptionHandler, queue='relister_queue')
+def retry_gumtree_profile_check(self, profile_id, attempt):
+    """Retry one dealer's Gumtree fetch after a failure (queued by
+    _schedule_gumtree_retry). Records a GumtreeSyncRun like the scheduled run,
+    runs the listing-count / failed-fetch monitor on it (so the "failing after
+    all retries" alert and the [RESOLVED] come from here too), and queues the
+    next retry while it keeps failing."""
+    profile = GumtreeProfileListing.objects.filter(id=profile_id).select_related('user').first()
+    if profile is None or not profile.user.is_approved:
+        logger.warning(f"Gumtree retry {attempt}: profile {profile_id} gone or dealer not approved — skipped.")
+        return {'profile_id': profile_id, 'attempt': attempt, 'status': 'skipped'}
+    started = timezone.now()
+    logger.info(f"Gumtree retry {attempt} for {profile.user.email}")
+    result, message = get_gumtree_listings(profile.url, profile.user)
+    (logger.info if result else logger.error)(message)
+    failed = (not result) and _gumtree_fetch_failed(profile.user, started)
+    try:
+        from team_alerts.gumtree_listing_monitor import monitor_gumtree_listing_counts
+        monitor_gumtree_listing_counts(since=started)
+    except Exception as monitor_error:
+        logger.error(f"Gumtree listing-count monitor failed: {monitor_error}")
+    next_in = _schedule_gumtree_retry(profile, attempt + 1) if failed else None
+    return {'profile_id': profile_id, 'attempt': attempt, 'status': 'failed' if failed else 'ok', 'next_in_minutes': next_in}
 
 
 @shared_task(bind=True, base=CustomExceptionHandler, queue='relister_queue')
