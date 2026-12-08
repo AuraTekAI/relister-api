@@ -1,4 +1,4 @@
-"""Daily Gumtree ⇄ Facebook ad-by-ad comparison → one Kaz email per dealer
+"""Daily Gumtree ⇄ Facebook ad-by-ad comparison → one admin email per dealer
 naming each car and its issue (missing on Facebook, unmatched on Facebook).
 
 Photo counts are deliberately NOT compared — a slow or dropped upload can leave
@@ -22,7 +22,7 @@ from VehicleListing.models import (
     FacebookListingSnapshot, HostedImage, UnpublishedListingSnapshot, Vehicle, VehicleListing, VehicleListingImage,
 )
 
-KAZ = ['kazp@citysubaru.com.au']
+ADMIN = ['autorelister@gmail.com']
 
 
 def imgs(n):
@@ -31,7 +31,7 @@ def imgs(n):
 
 class ListingComparisonTests(TestCase):
     def setUp(self):
-        ctx = override_settings(KAZ_ONLY=KAZ, LISTING_COMPARE_SNAPSHOT_MAX_AGE_HOURS=24)
+        ctx = override_settings(ADMIN_ONLY=ADMIN, LISTING_COMPARE_SNAPSHOT_MAX_AGE_HOURS=24)
         ctx.enable()
         self.addCleanup(ctx.disable)
         self.dealer = User.objects.create_user(email='dealer@example.com', password='x', dealership_name='Motoroo')
@@ -73,7 +73,7 @@ class ListingComparisonTests(TestCase):
         summary, email = self._run()
         email.assert_called_once()
         kw = email.call_args.kwargs
-        self.assertEqual(kw['to'], KAZ)
+        self.assertEqual(kw['to'], ADMIN)
         self.assertEqual(kw['subject'], '[ALERT] Listing mismatches — Motoroo: 2 issue(s)')
         body = kw['body']
         self.assertIn(f"2018 Mazda CX-5 (id {missing.id}, Gumtree ad ad-missing, FB id gone)", body)

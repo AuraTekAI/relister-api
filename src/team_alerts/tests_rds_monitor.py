@@ -1,5 +1,5 @@
 """RDS backup monitor: latest restorable time of the Sydney DB and Melbourne
-copy; > 1 h behind → KAZ_AND_TEAM via the central sender; unreadable → alert;
+copy; > 1 h behind → ADMIN_AND_TEAM via the central sender; unreadable → alert;
 [RESOLVED] when caught up. Uses the dedicated RDS_MONITOR_* credentials only.
 
 Run: python src/manage.py test team_alerts.tests_rds_monitor
@@ -17,7 +17,7 @@ from django.utils import timezone
 from team_alerts import alerting
 from team_alerts import rds_monitor as rm
 
-TEAM = ['kazp@citysubaru.com.au', 'dev@example.com']
+TEAM = ['autorelister@gmail.com', 'dev@example.com']
 NOT_FOUND = ClientError({'Error': {'Code': 'DBInstanceNotFound', 'Message': 'x'}}, 'DescribeDBInstances')
 
 
@@ -26,7 +26,7 @@ class RdsBackupMonitorTests(TestCase):
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
         ctx = override_settings(
-            ALERT_STATE_FILE=os.path.join(self.tmp.name, 'alerts.json'), ALERT_REMIND_HOURS=24, KAZ_AND_TEAM=TEAM,
+            ALERT_STATE_FILE=os.path.join(self.tmp.name, 'alerts.json'), ALERT_REMIND_HOURS=24, ADMIN_AND_TEAM=TEAM,
             RDS_MONITOR_ACCESS_KEY_ID='AKIAMON', RDS_MONITOR_SECRET_ACCESS_KEY='monsecret',
             RDS_MONITOR_DATABASES=['sydney=ap-southeast-2=relister-prod', 'melbourne=ap-southeast-4=relister-prod'],
             RDS_MONITOR_MAX_LAG_MINUTES=60,

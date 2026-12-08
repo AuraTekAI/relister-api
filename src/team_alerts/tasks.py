@@ -8,7 +8,7 @@ down.) Each
 component keeps its own consecutive-failure count in a small JSON state file
 (NOT in the DB or Redis — those are exactly what may be down). After
 HEALTHCHECK_FAILURES_BEFORE_ALERT failures in a row (default 2, i.e. ~10 min of
-outage) the alert is raised through team_alerts.alerting to KAZ_AND_TEAM: one
+outage) the alert is raised through team_alerts.alerting to ADMIN_AND_TEAM: one
 email at once, a reminder only if still down after ALERT_REMIND_HOURS, and a
 [RESOLVED] email when the component answers again. The failure count resets as
 soon as the component recovers. A failed delivery is logged and retried on the
@@ -110,7 +110,7 @@ def _alert_body(component, failures, error):
 
 @shared_task(queue='scheduling_queue')
 def infrastructure_health_check():
-    # Emails go through team_alerts.alerting (KAZ_AND_TEAM): first occurrence,
+    # Emails go through team_alerts.alerting (ADMIN_AND_TEAM): first occurrence,
     # reminder after ALERT_REMIND_HOURS, [RESOLVED] on recovery.
     from .alerting import raise_alert, resolve_alert
 

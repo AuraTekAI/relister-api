@@ -11,7 +11,7 @@ separated) it reads the LATEST RESTORABLE TIME from AWS:
        describe_db_instance_automated_backups → RestoreWindow.LatestTime
        (a cross-region automated-backup replica, e.g. the Melbourne copy)
 If that time is more than RDS_MONITOR_MAX_LAG_MINUTES (60) behind now, the
-alert 'rds:backup:<name>' is raised to KAZ_AND_TEAM through
+alert 'rds:backup:<name>' is raised to ADMIN_AND_TEAM through
 team_alerts.alerting (once, reminder after ALERT_REMIND_HOURS, [RESOLVED] when
 it catches up). A database that cannot be read at all raises
 'rds:check:<name>' — an unverifiable backup is reported, never ignored.

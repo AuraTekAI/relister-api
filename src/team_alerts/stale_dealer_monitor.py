@@ -1,5 +1,5 @@
 """
-Stale dealer data: alert Kaz when a dealer's Gumtree ads have not been fetched,
+Stale dealer data: alert admin when a dealer's Gumtree ads have not been fetched,
 or their extension has not reported in, for more than 24 hours on a working day.
 
 Nothing new is stored — both timestamps already exist:
@@ -22,7 +22,7 @@ weekend (STALE_DEALER_WEEKEND_HOURS) — a dealer who last reported on Friday is
 not stale on Monday morning, but one silent since Thursday is. The Gumtree
 fetch runs on the server every day, so its cutoff is always 24 hours.
 
-Alerts go through team_alerts.alerting (KAZ_ONLY): one [ALERT] when the data
+Alerts go through team_alerts.alerting (ADMIN_ONLY): one [ALERT] when the data
 first goes stale, a [STILL FAILING] reminder after ALERT_REMIND_HOURS, and a
 [RESOLVED] on the first run that sees fresh data. Keys:
   stale:gumtree:<dealer id>     stale:extension:<dealer id>
@@ -101,7 +101,7 @@ def _extension_email(dealer, user, sync, now):
         f"Extension version: {sync.extension_version or 'unknown'}",
         '',
         'While the extension is not running nothing is published, relisted or checked on Facebook for this dealer.',
-        'Kaz → dealer: is Chrome open with the extension side panel on, and are they logged in?',
+        'admin → dealer: is Chrome open with the extension side panel on, and are they logged in?',
     ]) + '\n'
     return subject, body
 
@@ -141,7 +141,7 @@ def check_stale_dealers(now=None):
             key = f'stale:gumtree:{user.id}'
             if last_ok is None or last_ok < gumtree_cutoff:
                 subject, body = _gumtree_email(dealer, user, last_ok, last_any, now)
-                summary['gumtree'][user.id] = raise_alert(key, 'kaz', subject, body)
+                summary['gumtree'][user.id] = raise_alert(key, 'admin', subject, body)
             else:
                 resolve_alert(key, note=f"Gumtree ads for {dealer} were fetched at {_fmt(last_ok)}.")
                 summary['gumtree'][user.id] = 'ok'
@@ -151,7 +151,7 @@ def check_stale_dealers(now=None):
             key = f'stale:extension:{user.id}'
             if sync.synced_at is None or sync.synced_at < ext_cutoff:
                 subject, body = _extension_email(dealer, user, sync, now)
-                summary['extension'][user.id] = raise_alert(key, 'kaz', subject, body)
+                summary['extension'][user.id] = raise_alert(key, 'admin', subject, body)
             else:
                 resolve_alert(key, note=f"{dealer}'s extension reported at {_fmt(sync.synced_at)}.")
                 summary['extension'][user.id] = 'ok'

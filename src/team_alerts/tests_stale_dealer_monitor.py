@@ -1,4 +1,4 @@
-"""Dealer data not refreshed for 24 h on a working day → Kaz alert via the
+"""Dealer data not refreshed for 24 h on a working day → admin alert via the
 central sender (initial, reminder after 24 h, resolved); weekends skipped and
 Monday looks back over the weekend for the extension.
 
@@ -16,7 +16,7 @@ from team_alerts import alerting
 from team_alerts import stale_dealer_monitor as sm
 from VehicleListing.models import ExtensionSyncStatus, GumtreeProfileListing, GumtreeSyncRun
 
-KAZ = ['kazp@citysubaru.com.au']
+ADMIN = ['autorelister@gmail.com']
 # Wednesday 2026-12-02 21:00 UTC = Thursday 08:00 Sydney (working day)
 WED = datetime(2026, 12, 2, 21, 0, tzinfo=dt_timezone.utc)
 # Saturday 2026-12-05 21:00 UTC = Sunday 08:00 Sydney
@@ -41,7 +41,7 @@ class StaleDealerMonitorTests(TestCase):
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
         ctx = override_settings(
-            KAZ_ONLY=KAZ, ALERT_STATE_FILE=os.path.join(self.tmp.name, 'alerts.json'), ALERT_REMIND_HOURS=24,
+            ADMIN_ONLY=ADMIN, ALERT_STATE_FILE=os.path.join(self.tmp.name, 'alerts.json'), ALERT_REMIND_HOURS=24,
             STALE_DEALER_HOURS=24, STALE_DEALER_WEEKEND_HOURS=72,
         )
         ctx.enable()
@@ -77,7 +77,7 @@ class StaleDealerMonitorTests(TestCase):
         summary, email = self._run()
         email.assert_called_once()
         kw = email.call_args.kwargs
-        self.assertEqual(kw['to'], KAZ)
+        self.assertEqual(kw['to'], ADMIN)
         self.assertEqual(kw['subject'], '[ALERT] Gumtree ads not refreshed — Motoroo')
         self.assertIn(f"id {self.dealer.id}, dealer@example.com", kw['body'])
         self.assertIn('30 h ago', kw['body'])

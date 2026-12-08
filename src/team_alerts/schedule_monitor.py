@@ -12,7 +12,7 @@ For each task the expected next run is derived from the task's OWN crontab:
 (or from date_changed when it has never run). If now > due + grace period
 (SCHEDULE_MONITOR_GRACE_MINUTES) the task is OVERDUE.
 
-Alerts go to KAZ_AND_TEAM through team_alerts.alerting: one email when a task
+Alerts go to ADMIN_AND_TEAM through team_alerts.alerting: one email when a task
 first becomes overdue, a reminder after ALERT_REMIND_HOURS if it is still
 overdue, and a [RESOLVED] email once it has run again.
 

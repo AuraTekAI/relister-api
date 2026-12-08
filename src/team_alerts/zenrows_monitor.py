@@ -1,7 +1,7 @@
 """
 ZenRows credit monitoring — usage thresholds, run-out projection and 402 alerts.
 
-All emails go to KAZ_AND_TEAM through team_alerts.alerting (first occurrence,
+All emails go to ADMIN_AND_TEAM through team_alerts.alerting (first occurrence,
 reminder after ALERT_REMIND_HOURS, escalation when a level changes, [RESOLVED]
 when the condition clears).
 

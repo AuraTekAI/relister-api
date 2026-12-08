@@ -21,7 +21,7 @@ Failed fetches: when a dealer/profile has failed GUMTREE_FETCH_FAIL_ALERT_AFTER
 Kaz gets ONE "[ALERT] Gumtree check failing" email (key gumtree:fetch_failed:…),
 suppressed until a fetch succeeds again, which sends [RESOLVED].
 
-Emails go to KAZ_ONLY through team_alerts.alerting, one alert key per
+Emails go to ADMIN_ONLY through team_alerts.alerting, one alert key per
 (dealer, profile): first drop emails Kaz, a persisting drop is suppressed
 (reminder only after ALERT_REMIND_HOURS), and a normal run sends [RESOLVED].
 Each email actually sent is also logged in the existing TeamAlertLog
@@ -160,7 +160,7 @@ def monitor_gumtree_listing_counts(since, source='cron'):
                 if streak >= _fail_streak_limit():
                     logger.error(f"gumtree_listing_monitor: {dealer} profile {run.seller_profile_id}: {streak} failed fetches in a row.")
                     subject, body = _fail_email(run, dealer, streak)
-                    if raise_alert(_fail_key(run), 'kaz', subject, body) in ('sent', 'reminded', 'escalated'):
+                    if raise_alert(_fail_key(run), 'admin', subject, body) in ('sent', 'reminded', 'escalated'):
                         summary['fetch_alerts'] += 1
                 continue
             resolve_alert(_fail_key(run), note=f"Gumtree check for {dealer} succeeded again ({run.fetched_count} listings).")
@@ -176,7 +176,7 @@ def monitor_gumtree_listing_counts(since, source='cron'):
                 continue
             logger.error(f"gumtree_listing_monitor: {dealer} profile {run.seller_profile_id}: {reason} (previous run {prev_count}).")
             subject, body = _email(run, dealer, previous, reason)
-            result = raise_alert(_key(run), 'kaz', subject, body)
+            result = raise_alert(_key(run), 'admin', subject, body)
             if result in ('sent', 'reminded', 'escalated'):
                 summary['alerts'] += 1
                 TeamAlertLog.objects.create(

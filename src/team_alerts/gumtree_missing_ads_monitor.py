@@ -1,7 +1,7 @@
 """
 Daily Gumtree ⇄ database check: for every dealer with a Gumtree profile,
 compare the ads Gumtree returned with the rows we hold, automatically re-sync
-the dealer when ads are missing, and alert Kaz when ads are STILL missing a
+the dealer when ads are missing, and alert admin when ads are STILL missing a
 day later.
 
 Data: VehicleListing/gumtree_reconciliation.build_gumtree_reconciliation (the
@@ -19,7 +19,7 @@ Per dealer:
              GUMTREE_MISSING_ALERT_HOURS (default 20) ago — i.e. they survived
              yesterday's run and its automatic re-check. Only these alert.
 
-Alerts go to KAZ_ONLY through team_alerts.alerting, key
+Alerts go to ADMIN_ONLY through team_alerts.alerting, key
 gumtree:missing_ads:<dealer id>: one [ALERT] listing the ad ids, suppressed
 while it persists (reminder after ALERT_REMIND_HOURS), [RESOLVED] when the
 dealer has nothing missing.
@@ -123,7 +123,7 @@ def run_missing_ads_check(now=None, resync=None):
             continue
         logger.error(f"gumtree_missing_ads: {dealer}: {len(persistent)} ad(s) STILL missing after the automatic re-check: {', '.join(persistent)}")
         subject, body = _email(user, dealer, persistent, missing, resynced)
-        if raise_alert(_key(user), 'kaz', subject, body) in ('sent', 'reminded', 'escalated'):
+        if raise_alert(_key(user), 'admin', subject, body) in ('sent', 'reminded', 'escalated'):
             summary['alerts'] += 1
     logger.info(f"gumtree_missing_ads: {summary}")
     return summary

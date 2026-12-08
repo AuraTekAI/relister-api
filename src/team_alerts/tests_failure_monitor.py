@@ -20,7 +20,7 @@ from team_alerts import failure_monitor as fm
 from team_alerts.models import FailureEvent
 from VehicleListing.models import VehicleListing
 
-KAZ = ['kazp@citysubaru.com.au']
+ADMIN = ['autorelister@gmail.com']
 
 
 class FailureSpikeMonitorTests(TestCase):
@@ -31,7 +31,7 @@ class FailureSpikeMonitorTests(TestCase):
             ALERT_STATE_FILE=os.path.join(self.tmp.name, 'alerts.json'), ALERT_REMIND_HOURS=24,
             FAILURE_SPIKE_WINDOW_MINUTES=60, FAILURE_SPIKE_BASELINE_DAYS=7,
             FAILURE_SPIKE_MIN_COUNT=5, FAILURE_SPIKE_FACTOR=3.0,
-            KAZ_ONLY=KAZ,
+            ADMIN_ONLY=ADMIN,
         )
         ctx.enable()
         self.addCleanup(ctx.disable)
@@ -55,14 +55,14 @@ class FailureSpikeMonitorTests(TestCase):
         _, email = self._run()
         email.assert_not_called()
 
-    def test_spike_with_no_history_alerts_kaz_only_once(self):
+    def test_spike_with_no_history_alerts_admin_only_once(self):
         self._events('publish', 6, reason="the model 'X' could not be filled on Facebook's form")
         self._events('publish', 3, user=self.other, reason='Facebook never confirmed the publish')
         result, email = self._run()
         self.assertTrue(result['publish'].startswith('SPIKE'))
         email.assert_called_once()
         kwargs = email.call_args.kwargs
-        self.assertEqual(kwargs['to'], KAZ)
+        self.assertEqual(kwargs['to'], ADMIN)
         self.assertIn('Spike in publish failures: 9', kwargs['subject'])
         self.assertIn('Motoroo (id', kwargs['body'])
         email.return_value.send.assert_called_once_with(fail_silently=False)

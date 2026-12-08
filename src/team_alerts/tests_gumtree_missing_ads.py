@@ -1,5 +1,5 @@
 """Daily Gumtree ⇄ database check: missing ads trigger an automatic re-sync;
-ads still missing a day later alert Kaz once; [RESOLVED] when nothing is missing.
+ads still missing a day later alert admin once; [RESOLVED] when nothing is missing.
 
 Run: python src/manage.py test team_alerts.tests_gumtree_missing_ads --settings=relister.settings_test
 """
@@ -16,7 +16,7 @@ from team_alerts import alerting
 from team_alerts import gumtree_missing_ads_monitor as mm
 from VehicleListing.models import GumtreeProfileListing, GumtreeSyncRun, VehicleListing
 
-KAZ = ['kazp@citysubaru.com.au']
+ADMIN = ['autorelister@gmail.com']
 
 
 class GumtreeMissingAdsTests(TestCase):
@@ -24,7 +24,7 @@ class GumtreeMissingAdsTests(TestCase):
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
         ctx = override_settings(
-            KAZ_ONLY=KAZ, GUMTREE_MISSING_ALERT_HOURS=20, SIMPLE_DELAY_START_TIME=0, SIMPLE_DELAY_END_TIME=0,
+            ADMIN_ONLY=ADMIN, GUMTREE_MISSING_ALERT_HOURS=20, SIMPLE_DELAY_START_TIME=0, SIMPLE_DELAY_END_TIME=0,
             ALERT_STATE_FILE=os.path.join(self.tmp.name, 'alerts.json'), ALERT_REMIND_HOURS=24,
         )
         ctx.enable()
@@ -75,7 +75,7 @@ class GumtreeMissingAdsTests(TestCase):
         self.assertEqual(summary['alerts'], 1)
         email.assert_called_once()
         kwargs = email.call_args.kwargs
-        self.assertEqual(kwargs['to'], KAZ)
+        self.assertEqual(kwargs['to'], ADMIN)
         self.assertEqual(kwargs['subject'], '[ALERT] Gumtree ads missing from the database — Motoroo')
         self.assertIn('Still missing after the automatic re-check: 3', kwargs['body'])
         # Still missing next run → suppressed, no second email.

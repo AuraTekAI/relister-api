@@ -1,6 +1,6 @@
 """
 Daily ad-by-ad comparison of each dealer's Gumtree ads against what is on
-Facebook, emailed to Kaz (KAZ_ONLY) per dealer with every car named.
+Facebook, emailed to admin (ADMIN_ONLY) per dealer with every car named.
 
 Data used (nothing is fetched live — both sides are already stored):
   Gumtree side   VehicleListing rows the extension published (listed_on set,
@@ -154,7 +154,7 @@ def run_listing_comparison(now=None):
             continue
         summary['issues'] += len(result['issues'])
         subject, body = _email(user, result)
-        if send_email('kaz', subject, body):
+        if send_email('admin', subject, body):
             summary['emails'] += 1
         else:
             summary['failed_sends'] += 1

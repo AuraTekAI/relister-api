@@ -220,7 +220,7 @@ def upload_variant(key, body_bytes, content_type='image/webp'):
             CacheControl='public, max-age=31536000, immutable',
         )
     except (BotoCoreError, ClientError) as exc:
-        # Alert KAZ_AND_TEAM (once per outage; resolved on the next success).
+        # Alert ADMIN_AND_TEAM (once per outage; resolved on the next success).
         # The exception is re-raised unchanged so the task's retry/backoff and
         # FAILED-slot handling behave exactly as before.
         _report_s3_failure(key, exc)
