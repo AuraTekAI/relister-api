@@ -96,6 +96,9 @@ services:
       - RELISTER_API_HOST=api.autorelister.com.au
       - RELISTER_ADMIN_EMAIL=${MCP_ADMIN_EMAIL}
       - RELISTER_ADMIN_PASSWORD=${MCP_ADMIN_PASSWORD}
+      # Read-only Postgres role for the database tools (mcp/dbTools.js), e.g.
+      # postgresql://mcp_readonly:PASSWORD@DB_HOST:5432/DB_NAME — see mcp/README.md.
+      - MCP_DATABASE_URL=${MCP_DATABASE_URL}
     ports:
       - "127.0.0.1:9090:9090"
     # Join the app's ACTUAL running network (by its real name) so it can reach the
