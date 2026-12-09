@@ -14,8 +14,8 @@ from django.utils import timezone
 
 from team_alerts import alerting
 
-KAZ = ['kazp@citysubaru.com.au']
-TEAM = ['kazp@citysubaru.com.au', 'dev@example.com']
+ADMIN = ['autorelister@gmail.com']
+TEAM = ['autorelister@gmail.com', 'dev@example.com']
 
 
 class AlertingTests(TestCase):
@@ -24,7 +24,7 @@ class AlertingTests(TestCase):
         self.addCleanup(self.tmp.cleanup)
         ctx = override_settings(
             ALERT_STATE_FILE=os.path.join(self.tmp.name, 'alerts.json'),
-            ALERT_REMIND_HOURS=24, KAZ_ONLY=KAZ, KAZ_AND_TEAM=TEAM,
+            ALERT_REMIND_HOURS=24, ADMIN_ONLY=ADMIN, ADMIN_AND_TEAM=TEAM,
         )
         ctx.enable()
         self.addCleanup(ctx.disable)
@@ -40,16 +40,16 @@ class AlertingTests(TestCase):
 
     # ── recipients ──────────────────────────────────────────────────────────
     def test_groups_and_support_suppression(self):
-        self.assertEqual(alerting.recipients('kaz'), KAZ)
+        self.assertEqual(alerting.recipients('admin'), ADMIN)
         self.assertEqual(alerting.recipients('team'), TEAM)
-        with override_settings(KAZ_AND_TEAM='a@x.com, support@autorelister.com.au ,a@x.com'):
+        with override_settings(ADMIN_AND_TEAM='a@x.com, support@autorelister.com.au ,a@x.com'):
             self.assertEqual(alerting.recipients('team'), ['a@x.com'])
         self.assertEqual(alerting.recipients(['support@autorelister.com.au']), [])
 
     def test_no_recipients_is_a_logged_failure_not_a_send(self):
         email = self._email()
-        with override_settings(KAZ_ONLY=['support@autorelister.com.au']):
-            self.assertFalse(alerting.send_email('kaz', 's', 'b'))
+        with override_settings(ADMIN_ONLY=['support@autorelister.com.au']):
+            self.assertFalse(alerting.send_email('admin', 's', 'b'))
         email.assert_not_called()
 
     # ── lifecycle ───────────────────────────────────────────────────────────
@@ -100,7 +100,7 @@ class AlertingTests(TestCase):
         t0 = timezone.now()
         with override_settings(ALERT_RESOLVE_GRACE_MINUTES=10):
             with self._at(t0):
-                alerting.raise_alert('gumtree:dealer:1', 'kaz', '[ALERT] dropped', 'b')
+                alerting.raise_alert('gumtree:dealer:1', 'admin', '[ALERT] dropped', 'b')
             with self._at(t0 + timedelta(hours=24)):
                 self.assertTrue(alerting.resolve_alert('gumtree:dealer:1', note='back'))
         self.assertEqual(email.call_count, 2)
@@ -110,7 +110,7 @@ class AlertingTests(TestCase):
         t0 = timezone.now()
         with override_settings(ALERT_RESOLVE_GRACE_MINUTES=10):
             with self._at(t0):
-                alerting.raise_alert('fb:checkpoint:7', 'kaz', '[ALERT] checkpoint', 'b')
+                alerting.raise_alert('fb:checkpoint:7', 'admin', '[ALERT] checkpoint', 'b')
             with self._at(t0 + timedelta(minutes=1)):
                 self.assertTrue(alerting.resolve_alert('fb:checkpoint:7', note='extension says fixed', immediate=True))
         self.assertEqual(email.call_count, 2)
@@ -172,25 +172,25 @@ class AlertingTests(TestCase):
 
     def test_reminder_only_after_configured_hours(self):
         email = self._email()
-        alerting.raise_alert('k', 'kaz', '[ALERT] thing', 'b')
+        alerting.raise_alert('k', 'admin', '[ALERT] thing', 'b')
         state = alerting.open_alerts()['k']
-        self.assertEqual(alerting.raise_alert('k', 'kaz', '[ALERT] thing', 'b'), 'suppressed')
+        self.assertEqual(alerting.raise_alert('k', 'admin', '[ALERT] thing', 'b'), 'suppressed')
         # Pretend the first email went out 25 hours ago.
         with alerting._locked_state() as s:
             s['open']['k']['last_sent_at'] = (timezone.now() - timedelta(hours=25)).isoformat()
-        self.assertEqual(alerting.raise_alert('k', 'kaz', '[ALERT] thing', 'b'), 'reminded')
+        self.assertEqual(alerting.raise_alert('k', 'admin', '[ALERT] thing', 'b'), 'reminded')
         self.assertEqual(email.call_args.kwargs['subject'], '[STILL FAILING] thing')
         self.assertIn('reminder #1', email.call_args.kwargs['body'])
         self.assertEqual(alerting.open_alerts()['k']['first_at'], state['first_at'])
-        self.assertEqual(alerting.raise_alert('k', 'kaz', '[ALERT] thing', 'b'), 'suppressed')
+        self.assertEqual(alerting.raise_alert('k', 'admin', '[ALERT] thing', 'b'), 'suppressed')
 
     def test_reminders_disabled_with_zero_hours(self):
         self._email()
         with override_settings(ALERT_REMIND_HOURS=0):
-            alerting.raise_alert('k', 'kaz', 's', 'b')
+            alerting.raise_alert('k', 'admin', 's', 'b')
             with alerting._locked_state() as s:
                 s['open']['k']['last_sent_at'] = (timezone.now() - timedelta(days=30)).isoformat()
-            self.assertEqual(alerting.raise_alert('k', 'kaz', 's', 'b'), 'suppressed')
+            self.assertEqual(alerting.raise_alert('k', 'admin', 's', 'b'), 'suppressed')
 
     def test_severity_escalation_sends_immediately(self):
         email = self._email()
@@ -205,19 +205,19 @@ class AlertingTests(TestCase):
     def test_failed_delivery_is_never_recorded(self):
         email = self._email(side_effect=Exception('recipient_suppressed'))
         with self.assertLogs('relister_views', level='ERROR') as logs:
-            self.assertEqual(alerting.raise_alert('k', 'kaz', '[ALERT] x', 'b'), 'failed')
+            self.assertEqual(alerting.raise_alert('k', 'admin', '[ALERT] x', 'b'), 'failed')
         self.assertTrue(any('DELIVERY FAILED' in line and 'recipient_suppressed' in line for line in logs.output))
         self.assertEqual(alerting.open_alerts(), {})
         email.return_value.send.side_effect = None
-        self.assertEqual(alerting.raise_alert('k', 'kaz', '[ALERT] x', 'b'), 'sent')
+        self.assertEqual(alerting.raise_alert('k', 'admin', '[ALERT] x', 'b'), 'sent')
 
     def test_backend_reporting_zero_sent_is_a_failure(self):
         self._email(send_result=0)
-        self.assertFalse(alerting.send_email('kaz', 's', 'b'))
+        self.assertFalse(alerting.send_email('admin', 's', 'b'))
 
     def test_failed_resolved_email_keeps_issue_open(self):
         email = self._email()
-        alerting.raise_alert('k', 'kaz', '[ALERT] x', 'b')
+        alerting.raise_alert('k', 'admin', '[ALERT] x', 'b')
         email.return_value.send.side_effect = Exception('boom')
         self.assertFalse(alerting.resolve_alert('k'))
         self.assertIn('k', alerting.open_alerts())
@@ -351,9 +351,9 @@ class AlertingTests(TestCase):
         email = self._email()
         alerting.raise_alert('infra:database', 'team', '[ALERT] DB down', 'b')
         result = alerting.weekly_alert_test_email()
-        self.assertEqual(result, {'kaz': True, 'team': True})
+        self.assertEqual(result, {'admin': True, 'team': True})
         tos = [c.kwargs['to'] for c in email.call_args_list[1:]]
-        self.assertEqual(tos, [KAZ, TEAM])
+        self.assertEqual(tos, [ADMIN, TEAM])
         last = email.call_args.kwargs
         self.assertEqual(last['subject'], '[TEST] AutoRelister alert system is working')
         self.assertIn('Open alerts right now: 1', last['body'])

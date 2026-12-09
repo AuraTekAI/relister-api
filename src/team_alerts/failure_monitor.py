@@ -16,7 +16,7 @@ FAILURE_SPIKE_BASELINE_DAYS. It is a SPIKE when
     current >= FAILURE_SPIKE_MIN_COUNT  and  current >= FAILURE_SPIKE_FACTOR × baseline
 
 (so a brand-new kind with no history still needs MIN_COUNT failures, and a
-busy kind needs FACTOR× its usual rate). Emails go to KAZ_ONLY through
+busy kind needs FACTOR× its usual rate). Emails go to ADMIN_ONLY through
 team_alerts.alerting: one when the spike starts, a reminder after
 ALERT_REMIND_HOURS if it persists, [RESOLVED] when the rate is normal again.
 """
@@ -46,8 +46,8 @@ def _setting(name, default):
     return getattr(settings, name, default)
 
 
-def kaz_only():
-    return recipients('kaz')
+def admin_only():
+    return recipients('admin')
 
 
 def classify_publish_failure_kind(reason, explicit_kind=None):
@@ -150,6 +150,6 @@ def failure_spike_monitor():
             continue
         logger.error(f"failure_monitor: {kind} failure SPIKE — {stats['current']} in {stats['window_minutes']}m (normal {stats['baseline']:.1f}).")
         subject, body = _spike_email(kind, stats)
-        raise_alert(key, 'kaz', subject, body)
+        raise_alert(key, 'admin', subject, body)
     logger.info(f"failure_monitor: {summary}")
     return summary

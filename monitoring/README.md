@@ -1,7 +1,7 @@
 # External uptime monitoring
 
 `uptime_check.py` checks the public website and API from **outside** the
-production server and emails `KAZ_AND_TEAM` after 2 consecutive failed checks.
+production server and emails `ADMIN_AND_TEAM` after 2 consecutive failed checks.
 It uses only the Python 3 standard library, so it needs no Django, no Docker
 and nothing from the server it monitors.
 

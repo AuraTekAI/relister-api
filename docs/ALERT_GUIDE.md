@@ -6,27 +6,31 @@ only if it is still broken after 24 hours** (`ALERT_REMIND_HOURS`), and one
 **`[RESOLVED]` email when it is fixed**. A `[TEST]` email goes to both lists
 every Monday 09:00 UTC; if it stops arriving, the alert system itself is broken.
 
-Recipient lists are set in `.env`: `KAZ_ONLY` and `KAZ_AND_TEAM`
+Recipient lists are set in `.env`: `ADMIN_ONLY` and `ADMIN_AND_TEAM`
 (comma-separated). `support@autorelister.com.au` is never used.
 
 **Who acts:** *Kaz → dealer* means Kaz messages the dealer; no technical work.
 *Tech team* means a developer or server action is needed.
 
-## KAZ_ONLY — dealer and Facebook issues
+## ADMIN_ONLY — dealer and Facebook issues
 
 | Email subject starts with | What it means | Who acts |
 |---|---|---|
 | `[ALERT] Facebook account restricted — <dealer>` | Facebook shows none of the dealer's published cars; the account is locked or restricted. Publishing is paused. | Kaz → dealer: check the Facebook account, resolve the restriction. |
 | `[ALERT] Facebook security checkpoint — <dealer>` | Facebook sent the dealer to a security check / verification page. Nothing can be published until it is completed. | Kaz → dealer: complete the Facebook checkpoint, then click Check Again. |
 | `[ALERT] Logged out of Facebook — <dealer>` | The dealer's browser has no Facebook login. | Kaz → dealer: log in to Facebook in Chrome. |
-| `[ALERT] Gumtree check failing — <dealer>` | That dealer's Gumtree fetch has failed twice in a row (ZenRows/network/parse error), so their listings are not being synced. One email per dealer until a fetch succeeds. | Kaz: if it says 402, top up ZenRows. Otherwise tech team (Gumtree blocking, profile URL changed). |
+| `[ALERT] Gumtree check failing — <dealer>` | That dealer's Gumtree fetch failed on the scheduled run and on every automatic retry (~15 min and ~1 h later; one extra check follows ~2 h after that). The body quotes the exact rejection. One email per dealer until a fetch succeeds. | Kaz: if it says 402, top up ZenRows. Otherwise tech team (Gumtree blocking, profile URL changed). |
+| `[ALERT] Gumtree ads missing from the database — <dealer>` | The daily Gumtree ⇄ database check found ads Gumtree returns that still have no record in AutoRelister a day after an automatic re-sync, so they are not being published. | Tech team: check the ad detail scrape for the listed ids. |
 | `[ALERT] Gumtree listings dropped — <dealer>` | The 03:00/08:00 Gumtree check returned 0 listings, or under 50% of the previous run, for that dealer. A failed fetch is **not** counted as 0. | Kaz → dealer first (did they remove ads, change profile URL?). If the dealer changed nothing, tech team (Gumtree blocking). |
+| `[ALERT] Gumtree ads not refreshed — <dealer>` | No successful Gumtree fetch for that dealer in 24 hours (checked on working days). Price/photo changes and removed ads are not being picked up. | Tech team: check the Gumtree Beat task and the dealer's profile URL. If the body says attempts are failing, see "Gumtree check failing". |
+| `[ALERT] Extension not reporting — <dealer>` | The dealer's extension has not contacted the backend for 24 hours on a working day (Monday looks back over the weekend). Nothing is being published or relisted for them. | Kaz → dealer: is Chrome open with the extension on, and are they logged in? |
+| `[ALERT] Listing mismatches — <dealer>: N issue(s)` | Daily ad-by-ad comparison of the dealer's Gumtree ads against their live Facebook listings. Each car is named with its issue: not on Facebook (and why, if the extension said), or on Facebook but matched to no Gumtree ad. Photo counts are not compared — a dropped connection mid-upload can leave fewer photos on Facebook and the listing is still valid. Sent once a day while issues exist; no email means everything matched. | Kaz → dealer for missing-ad questions; tech team if many cars or many dealers at once. |
 | `[ALERT] Spike in publish / delete / Facebook form-fill failures` | Failures in the last hour are far above the 7-day normal. Several dealers = Facebook changed something; one dealer = that account. | Tech team if several dealers; Kaz → dealer if one. |
 | `[Action Required] Client has duplicate FB listings` | The extension found duplicate Marketplace listings for a dealer. | Kaz → dealer. |
 | `[Action Required] Client FB account needs verification` | Legacy — no longer sent by current extension builds; the same event now arrives as `[ALERT] Facebook security checkpoint — <dealer>` above (one email, with a `[RESOLVED]`). | Kaz → dealer. |
 | `[Action Required] Client has listings older than 7 days` | Listings were not relisted on schedule. | Kaz → dealer (is the extension open?); tech team if it persists. |
 
-## KAZ_AND_TEAM — platform and server issues
+## ADMIN_AND_TEAM — platform and server issues
 
 | Email subject starts with | What it means | Who acts |
 |---|---|---|

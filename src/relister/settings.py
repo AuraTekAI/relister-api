@@ -566,8 +566,8 @@ TECH_SUPPORT_EMAIL = env('TECH_SUPPORT_EMAIL')
 # Every monitoring email goes through raise_alert / resolve_alert: first
 # occurrence immediately, a reminder only if still failing after
 # ALERT_REMIND_HOURS, and one [RESOLVED] email when fixed. Two recipient lists:
-#   KAZ_ONLY      Gumtree, Facebook, restricted / checkpoint / logged-out alerts
-#   KAZ_AND_TEAM  website, database, Redis, disk, backups, email + image
+#   ADMIN_ONLY      Gumtree, Facebook, restricted / checkpoint / logged-out alerts
+#   ADMIN_AND_TEAM  website, database, Redis, disk, backups, email + image
 #                 storage, scheduled tasks (and ZenRows credits)
 # support@autorelister.com.au is dropped automatically (Flashpost rejects it).
 ALERT_REMIND_HOURS = env.float('ALERT_REMIND_HOURS', default=24)
@@ -577,7 +577,7 @@ ALERT_REMIND_HOURS = env.float('ALERT_REMIND_HOURS', default=24)
 ALERT_RESOLVE_GRACE_MINUTES = env.float('ALERT_RESOLVE_GRACE_MINUTES', default=10)
 ALERT_STATE_FILE = env('ALERT_STATE_FILE', default=os.path.join(LOG_DIR, 'alert_state.json'))
 # Fallback transport for alerts ABOUT Flashpost (403 sending suspended, 422
-# recipient suppressed, network errors): Amazon SES in Kaz's AWS account.
+# recipient suppressed, network errors): Amazon SES in admin's AWS account.
 # The SES sender address must be verified in that account.
 ALERT_FALLBACK_SES_REGION = env('ALERT_FALLBACK_SES_REGION', default='')
 ALERT_FALLBACK_SES_ACCESS_KEY_ID = env('ALERT_FALLBACK_SES_ACCESS_KEY_ID', default='')
@@ -585,7 +585,7 @@ ALERT_FALLBACK_SES_SECRET_ACCESS_KEY = env('ALERT_FALLBACK_SES_SECRET_ACCESS_KEY
 ALERT_FALLBACK_SES_FROM_EMAIL = env('ALERT_FALLBACK_SES_FROM_EMAIL', default='')
 # ── RDS backup monitoring (team_alerts/rds_monitor.py, via Beat) ─────────────
 # Latest restorable time of the Sydney database and the Melbourne copy; alerts
-# KAZ_AND_TEAM when either is more than MAX_LAG_MINUTES behind now. Uses a
+# ADMIN_AND_TEAM when either is more than MAX_LAG_MINUTES behind now. Uses a
 # DEDICATED read-only IAM user (rds:Describe* only) — never the S3 app key.
 # RDS_MONITOR_DATABASES: "name=region=db-instance-identifier", comma separated.
 RDS_MONITOR_ACCESS_KEY_ID = env('RDS_MONITOR_ACCESS_KEY_ID', default='')
@@ -599,7 +599,7 @@ ALERT_WEEKLY_TEST_HOUR = env.int('ALERT_WEEKLY_TEST_HOUR', default=9)  # UTC
 
 # ── Host-level server monitoring (team_alerts/host_monitor.py, via Beat) ──────
 # Disk + memory of the SERVER (not the container). All tunable from .env.
-# Alerts go to KAZ_AND_TEAM through the central sender.
+# Alerts go to ADMIN_AND_TEAM through the central sender.
 HOST_MONITOR_INTERVAL_MINUTES = env.int('HOST_MONITOR_INTERVAL_MINUTES', default=5)
 HOST_MONITOR_DISK_WARN_PCT = env.int('HOST_MONITOR_DISK_WARN_PCT', default=80)
 HOST_MONITOR_DISK_CRIT_PCT = env.int('HOST_MONITOR_DISK_CRIT_PCT', default=90)
@@ -609,9 +609,9 @@ HOST_MONITOR_MEMORY_LOW_MINUTES = env.int('HOST_MONITOR_MEMORY_LOW_MINUTES', def
 HOST_MONITOR_DISK_PATHS = env.list('HOST_MONITOR_DISK_PATHS', default=['/host', '/'])
 HOST_MONITOR_STATE_FILE = env('HOST_MONITOR_STATE_FILE', default=os.path.join(LOG_DIR, 'host_monitor_state.json'))
 # ── Scheduled-task monitoring (team_alerts/schedule_monitor.py, via Beat) ────
-# Watches the Beat tasks below via PeriodicTask.last_run_at; alerts KAZ_AND_TEAM
+# Watches the Beat tasks below via PeriodicTask.last_run_at; alerts ADMIN_AND_TEAM
 # when one has not run by its schedule + grace. Replaces the queue-backlog alert.
-KAZ_AND_TEAM = env.list('KAZ_AND_TEAM', default=['kazp@citysubaru.com.au'])
+ADMIN_AND_TEAM = env.list('ADMIN_AND_TEAM', default=['autorelister@gmail.com'])
 SCHEDULE_MONITOR_INTERVAL_MINUTES = env.int('SCHEDULE_MONITOR_INTERVAL_MINUTES', default=60)
 SCHEDULE_MONITOR_GRACE_MINUTES = env.int('SCHEDULE_MONITOR_GRACE_MINUTES', default=120)
 SCHEDULE_MONITOR_TASK_NAMES = env.list('SCHEDULE_MONITOR_TASK_NAMES', default=[
@@ -628,7 +628,7 @@ SCHEDULE_MONITOR_STATE_FILE = env('SCHEDULE_MONITOR_STATE_FILE', default=os.path
 # ── ZenRows credit monitoring (team_alerts/zenrows_monitor.py) ──────────────
 # Usage is read from ZenRows' subscription endpoint daily; once usage reaches
 # ELEVATED_FROM_PCT the check runs every ELEVATED_INTERVAL_HOURS instead.
-# Alerts (to KAZ_AND_TEAM): WARN_PCT, CRIT_PCT, and a run-out projection when
+# Alerts (to ADMIN_AND_TEAM): WARN_PCT, CRIT_PCT, and a run-out projection when
 # the current rate exhausts credits before the renewal date. A 402 from any
 # scraper call alerts immediately (repeats handled by the central sender).
 ZENROWS_USAGE_URL = env('ZENROWS_USAGE_URL', default='https://api.zenrows.com/v1/subscriptions/self/details')
@@ -640,14 +640,14 @@ ZENROWS_MONITOR_CRIT_PCT = env.int('ZENROWS_MONITOR_CRIT_PCT', default=95)
 ZENROWS_MONITOR_PROJECTION_MIN_ELAPSED_PCT = env.int('ZENROWS_MONITOR_PROJECTION_MIN_ELAPSED_PCT', default=10)
 ZENROWS_MONITOR_STATE_FILE = env('ZENROWS_MONITOR_STATE_FILE', default=os.path.join(LOG_DIR, 'zenrows_monitor_state.json'))
 
-# ── Failure-spike + Facebook account issue alerts (Kaz only) ─────────────────
+# ── Failure-spike + Facebook account issue alerts (admin only) ─────────────────
 # team_alerts/failure_monitor.py: per kind (publish / delete / form_fill), the
 # failures in the last WINDOW are a spike when >= MIN_COUNT and >= FACTOR × the
 # average per-window count over the previous BASELINE_DAYS. One email per spike.
 # team_alerts/account_events.py: extension reports restricted / checkpoint /
 # logged_out per dealer; one email per open issue, re-armed by a "resolved"
 # report (or after REALERT_DAYS with no resolution).
-KAZ_ONLY = env.list('KAZ_ONLY', default=['kazp@citysubaru.com.au'])
+ADMIN_ONLY = env.list('ADMIN_ONLY', default=['autorelister@gmail.com'])
 FAILURE_SPIKE_CHECK_MINUTES = env.int('FAILURE_SPIKE_CHECK_MINUTES', default=15)
 FAILURE_SPIKE_WINDOW_MINUTES = env.int('FAILURE_SPIKE_WINDOW_MINUTES', default=60)
 FAILURE_SPIKE_BASELINE_DAYS = env.int('FAILURE_SPIKE_BASELINE_DAYS', default=7)
@@ -656,18 +656,56 @@ FAILURE_SPIKE_FACTOR = env.float('FAILURE_SPIKE_FACTOR', default=3.0)
 FAILURE_SPIKE_STATE_FILE = env('FAILURE_SPIKE_STATE_FILE', default=os.path.join(LOG_DIR, 'failure_spike_state.json'))
 # team_alerts/gumtree_listing_monitor.py: after each scheduled Gumtree check, a
 # dealer returning 0 listings or fewer than this fraction of their previous run
-# is reported to KAZ_ONLY (failed fetches are skipped, never read as 0).
+# is reported to ADMIN_ONLY (failed fetches are skipped, never read as 0).
 GUMTREE_DROP_ALERT_RATIO = env.float('GUMTREE_DROP_ALERT_RATIO', default=0.5)
-# A dealer whose Gumtree fetch fails this many times in a row → one KAZ_ONLY
-# email, nothing more until a fetch succeeds again.
-GUMTREE_FETCH_FAIL_ALERT_AFTER = env.int('GUMTREE_FETCH_FAIL_ALERT_AFTER', default=2)
+# A dealer whose Gumtree fetch fails this many times in a row → one ADMIN_ONLY
+# email, nothing more until a fetch succeeds again. Default 3 = the scheduled
+# attempt plus both retries below, so the email means "failed after all retries".
+GUMTREE_FETCH_FAIL_ALERT_AFTER = env.int('GUMTREE_FETCH_FAIL_ALERT_AFTER', default=3)
+# ── Scheduled Gumtree check (VehicleListing/tasks.py) ────────────────────────
+# Hours (comma-separated, in the Beat schedule's timezone — Australia/Perth)
+# the Check_Gumtree_Profile_Re-Listings task runs. 3 and 8 cover the morning;
+# 13 (1 pm Perth = 4 pm Sydney) catches cars listed during the business day
+# while dealers still have working hours left to publish them.
+GUMTREE_CHECK_HOURS_UTC = env('GUMTREE_CHECK_HOURS_UTC', default='3,8,13')
+# Dealers are spread over about this many minutes with random gaps instead of
+# being hit back-to-back (fewer Gumtree/ZenRows rejections). 0 = old 1–3 s gaps.
+GUMTREE_CHECK_SPREAD_MINUTES = env.float('GUMTREE_CHECK_SPREAD_MINUTES', default=25)
+# A dealer whose fetch fails is retried after these delays (minutes), in order:
+# straight after the scheduled run → ~15 min → ~1 h.
+GUMTREE_FETCH_RETRY_DELAYS_MINUTES = env.list('GUMTREE_FETCH_RETRY_DELAYS_MINUTES', default=['15', '60'])
+# Still failing after every retry → one extra check this many minutes later
+# (before the next scheduled run). 0 disables it.
+GUMTREE_FETCH_EXTRA_CHECK_MINUTES = env.float('GUMTREE_FETCH_EXTRA_CHECK_MINUTES', default=120)
+# Extra ZenRows request parameters for the Gumtree profile fetch, e.g.
+# "premium_proxy=true" or "premium_proxy=true,proxy_country=au" — a stronger
+# scraper setting to test against rejections. Empty = plain request.
+GUMTREE_ZENROWS_PARAMS = env('GUMTREE_ZENROWS_PARAMS', default='')
+# Daily Gumtree ⇄ database check (team_alerts/gumtree_missing_ads_monitor.py):
+# ads on Gumtree with no database row trigger an automatic re-sync; an ad still
+# missing GUMTREE_MISSING_ALERT_HOURS after it was first seen → ADMIN_ONLY.
+GUMTREE_MISSING_CHECK_HOUR_UTC = env.int('GUMTREE_MISSING_CHECK_HOUR_UTC', default=9)
+GUMTREE_MISSING_ALERT_HOURS = env.float('GUMTREE_MISSING_ALERT_HOURS', default=20)
 
 # These monitors are not tasks.py modules, so tell Celery to import them.
-CELERY_IMPORTS = ('team_alerts.alerting', 'team_alerts.host_monitor', 'team_alerts.schedule_monitor', 'team_alerts.zenrows_monitor', 'team_alerts.failure_monitor', 'team_alerts.rds_monitor')
+CELERY_IMPORTS = ('team_alerts.alerting', 'team_alerts.host_monitor', 'team_alerts.schedule_monitor', 'team_alerts.zenrows_monitor', 'team_alerts.failure_monitor', 'team_alerts.rds_monitor', 'team_alerts.listing_comparison_monitor', 'team_alerts.stale_dealer_monitor', 'team_alerts.gumtree_missing_ads_monitor')
+# team_alerts/stale_dealer_monitor.py: on working days (Sydney), a dealer whose
+# Gumtree ads were not fetched, or whose extension did not report, for more
+# than STALE_DEALER_HOURS → ADMIN_ONLY (initial / reminder / resolved). On Monday
+# the extension window is STALE_DEALER_WEEKEND_HOURS so a Friday report is fine.
+STALE_DEALER_CHECK_HOUR_UTC = env.int('STALE_DEALER_CHECK_HOUR_UTC', default=22)   # 08:00/09:00 Sydney
+STALE_DEALER_HOURS = env.float('STALE_DEALER_HOURS', default=24)
+STALE_DEALER_WEEKEND_HOURS = env.float('STALE_DEALER_WEEKEND_HOURS', default=72)
+# team_alerts/listing_comparison_monitor.py: daily ad-by-ad Gumtree ⇄ Facebook
+# comparison per dealer (missing cars only) → ADMIN_ONLY. Photo counts are NOT
+# compared: a dropped connection mid-upload can leave fewer photos on Facebook
+# and the listing is still valid, so that would only be noise.
+LISTING_COMPARE_HOUR_UTC = env.int('LISTING_COMPARE_HOUR_UTC', default=21)   # 07:00/08:00 Sydney
+LISTING_COMPARE_SNAPSHOT_MAX_AGE_HOURS = env.float('LISTING_COMPARE_SNAPSHOT_MAX_AGE_HOURS', default=24)
 
 # ── Infrastructure health check (team_alerts/tasks.py, every 5 min via Beat) ──
 # Database + Redis are checked; after this many consecutive failures the alert
-# goes to KAZ_AND_TEAM through the central sender. State lives in a file
+# goes to ADMIN_AND_TEAM through the central sender. State lives in a file
 # because the DB/Redis themselves may be the thing that is down.
 HEALTHCHECK_INTERVAL_MINUTES = env.int('HEALTHCHECK_INTERVAL_MINUTES', default=5)
 HEALTHCHECK_FAILURES_BEFORE_ALERT = env.int('HEALTHCHECK_FAILURES_BEFORE_ALERT', default=2)

@@ -11,6 +11,7 @@ from django.conf import settings
 logger = logging.getLogger('relister_views')
 
 
+
 class FlashpostEmailBackend(BaseEmailBackend):
     ENDPOINT = '/v1/send'
     REQUEST_TIMEOUT = 15  # seconds
@@ -70,7 +71,7 @@ class FlashpostEmailBackend(BaseEmailBackend):
             return True
         except requests.exceptions.HTTPError as exc:
             # 403 = sending suspended, 422 = recipient suppressed, etc. Reported
-            # to KAZ_AND_TEAM through Amazon SES (never through Flashpost itself).
+            # to ADMIN_AND_TEAM through Amazon SES (never through Flashpost itself).
             _report_error(exc.response.status_code, exc.response.text[:500], email_message)
             self._handle_error(
                 f'HTTP {exc.response.status_code} from Flashpost for "{email_message.subject}": {exc.response.text[:500]}',
