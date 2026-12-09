@@ -23,6 +23,41 @@ email + password** (must be a staff/superuser account). That's it; the
 `get_backend_health` — same as the local `mcp-debug` server, see its README for
 details and example prompts.
 
+### Database tools (read-only, straight from Postgres)
+
+| Tool | What it returns |
+|---|---|
+| `list_dealer_vehicles` | Every car a dealer has in the database — status, sold flag, Gumtree ad id, linked Gumtree profile, Facebook id, photo count. Filters: `status`, `title_contains`. |
+| `get_gumtree_check_history` | A dealer's Gumtree checks, newest first — success / empty / failed, ads returned, HTTP status, exact rejection error, plus totals. Filters: `outcome`, `limit`. |
+| `compare_gumtree_vs_db` | With `dealer`: Gumtree ads (last successful check) vs database rows, by exact ad id, each difference with a reason. Without `dealer`: all-dealers summary, worst first (`only_issues` to hide clean dealers). |
+
+These run fixed `SELECT` queries only (`dbTools.js`); there is no free-form SQL tool.
+Writes are blocked four ways: a SELECT-only database role, read-only connections
+(`default_transaction_read_only=on` + a statement timeout), every query inside
+`BEGIN READ ONLY … ROLLBACK`, and `readQuery()` rejecting anything that isn't a
+single `SELECT`/`WITH`.
+
+**One-time setup** — create the read-only role on the database (as an admin user):
+
+```sql
+CREATE ROLE mcp_readonly LOGIN PASSWORD '<strong password>';
+GRANT CONNECT ON DATABASE <db_name> TO mcp_readonly;
+GRANT USAGE ON SCHEMA public TO mcp_readonly;
+GRANT SELECT ON accounts_user, "VehicleListing_vehiclelisting", "VehicleListing_vehicle",
+                "VehicleListing_gumtreeprofilelisting", "VehicleListing_gumtreesyncrun" TO mcp_readonly;
+ALTER ROLE mcp_readonly SET default_transaction_read_only = on;
+```
+
+Then add to the compose `.env` (next to `MCP_ADMIN_EMAIL`), using the same host /
+port / database name as `DB_HOST` / `DB_PORT` / `POSTGRES_DB` in `src/.env`:
+
+```
+MCP_DATABASE_URL=postgresql://mcp_readonly:<password>@<DB_HOST>:<DB_PORT>/<db_name>
+```
+
+Without `MCP_DATABASE_URL` the other tools keep working and the database tools
+return "MCP_DATABASE_URL is not set".
+
 ## How it works
 
 - Express app (`server.js`) serving OAuth discovery, Dynamic Client Registration,
