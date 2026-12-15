@@ -231,3 +231,110 @@ class ReportAndEmailTests(TestCase):
             result = mr.monthly_report_of_relister(today=date(2026, 12, 1))
         self.assertFalse(result['sent'])
         self.assertIn('db down', result['error'])
+
+
+class HtmlLayoutTests(TestCase):
+    """The HTML must survive real email clients: inline styles only (Gmail and
+    Outlook strip <style>), and under the clipping limit at any dealer count."""
+
+    def _dealer(self, i, outcome, count):
+        u = User.objects.create_user(
+            email=f'd{i}@example.com', password='x', dealership_name=f'Dealer Number {i}',
+            is_active=True, is_approved=True, account_status='active')
+        row = GumtreeSyncRun.objects.create(
+            user=u, seller_profile_id='1', outcome=outcome, source='cron', fetched_count=count)
+        GumtreeSyncRun.objects.filter(pk=row.pk).update(created_at=NOV_MID)
+        return u
+
+    def _html(self):
+        start, end, label = mr.previous_month_range(date(2026, 12, 1))
+        return mr.render_html(mr.build_report(start, end, label))
+
+    def test_no_style_block_every_rule_is_inline(self):
+        self._dealer(0, 'success', 70)
+        html = self._html()
+        self.assertNotIn('<style', html)
+        self.assertIn('style="font-family', html.replace("style='font-family", 'style="font-family'))
+
+    def test_healthy_dealers_get_no_detail_card_only_a_summary_line(self):
+        self._dealer(0, 'success', 70)
+        html = self._html()
+        self.assertIn('clean month', html)
+
+    def test_a_flagged_dealer_gets_a_card_with_its_status(self):
+        self._dealer(0, 'empty', 0)
+        html = self._html()
+        self.assertIn('No ads all month', html)
+        self.assertIn('Needs attention', html)
+
+    def test_stays_under_the_clipping_limit_when_every_dealer_is_flagged(self):
+        for i in range(60):
+            self._dealer(i, 'empty', 0)
+        html = self._html()
+        self.assertLess(len(html), 102 * 1024, 'Gmail would clip this email')
+        self.assertIn('not shown', html)   # the omission is declared, never silent
+
+    def test_the_byte_budget_always_keeps_at_least_one_card(self):
+        self._dealer(0, 'empty', 0)
+        with override_settings(MONTHLY_REPORT_MAX_BYTES=1):
+            html = self._html()
+        self.assertIn('Dealer Number 0', html)
+
+
+class FlashpostHtmlPayloadTests(TestCase):
+    """The Flashpost backend builds its own payload and used to read only
+    `content_subtype`, so an EmailMultiAlternatives HTML part was dropped and
+    the recipient saw plain text only. Each branch is pinned here."""
+
+    def _payload(self, msg):
+        from relister.email_backend import FlashpostEmailBackend
+        return FlashpostEmailBackend(fail_silently=True)._build_payload(msg)
+
+    def test_html_alternative_is_sent_as_html_and_text_is_kept(self):
+        from django.core.mail import EmailMultiAlternatives
+        msg = EmailMultiAlternatives(
+            subject='s', body='plain version', from_email='a@x.com', to=['b@x.com'])
+        msg.attach_alternative('<h1>pretty</h1>', 'text/html')
+        payload = self._payload(msg)
+        self.assertEqual(payload['html_body'], '<h1>pretty</h1>')
+        self.assertEqual(payload['text_body'], 'plain version')
+
+    def test_a_non_html_alternative_is_ignored(self):
+        from django.core.mail import EmailMultiAlternatives
+        msg = EmailMultiAlternatives(subject='s', body='plain', from_email='a@x.com', to=['b@x.com'])
+        msg.attach_alternative('a,b,c', 'text/csv')
+        payload = self._payload(msg)
+        self.assertNotIn('html_body', payload)
+        self.assertEqual(payload['text_body'], 'plain')
+
+    def test_plain_email_is_unchanged(self):
+        from django.core.mail import EmailMessage
+        payload = self._payload(
+            EmailMessage(subject='s', body='just text', from_email='a@x.com', to=['b@x.com']))
+        self.assertNotIn('html_body', payload)
+        self.assertEqual(payload['text_body'], 'just text')
+
+    def test_content_subtype_html_still_works(self):
+        from django.core.mail import EmailMessage
+        msg = EmailMessage(subject='s', body='<b>x</b>', from_email='a@x.com', to=['b@x.com'])
+        msg.content_subtype = 'html'
+        payload = self._payload(msg)
+        self.assertEqual(payload['html_body'], '<b>x</b>')
+        self.assertIn('x', payload['text_body'])
+
+    def test_the_real_report_email_carries_html(self):
+        """End to end: the task's message reaches the backend with HTML intact."""
+        from django.core import mail
+        User.objects.create_user(
+            email='d2@example.com', password='x', dealership_name='Motoroo',
+            is_active=True, is_approved=True, account_status='active')
+        with override_settings(
+                EMAIL_BACKEND='django.core.mail.backends.locmem.EmailBackend', ADMIN_ONLY=ADMIN):
+            mr.monthly_report_of_relister(today=date(2026, 12, 1))
+        self.assertEqual(len(mail.outbox), 1)
+        sent = mail.outbox[0]
+        html = dict((m, c) for c, m in sent.alternatives)['text/html']
+        payload = self._payload(sent)
+        self.assertIn('<!DOCTYPE html>', html)
+        self.assertEqual(payload['html_body'], html)
+        self.assertIn('Motoroo', payload['html_body'])

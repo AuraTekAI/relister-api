@@ -601,6 +601,10 @@ ALERT_WEEKLY_TEST_HOUR = env.int('ALERT_WEEKLY_TEST_HOUR', default=9)  # UTC
 # ADMIN_ONLY email on the 1st covering the PREVIOUS calendar month. Hour only —
 # the day is fixed to the 1st so the reported month is always complete.
 MONTHLY_REPORT_HOUR = env.int('MONTHLY_REPORT_HOUR', default=7)
+# Detail cards are written only for dealers with something to report, capped at
+# this many: Gmail clips a message over ~102 KB and hides the rest, and every
+# dealer still appears in the summary table.
+MONTHLY_REPORT_MAX_DETAIL = env.int('MONTHLY_REPORT_MAX_DETAIL', default=25)
 
 # ── Host-level server monitoring (team_alerts/host_monitor.py, via Beat) ──────
 # Disk + memory of the SERVER (not the container). All tunable from .env.
