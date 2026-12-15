@@ -110,6 +110,14 @@ class VehiclelistingConfig(AppConfig):
                         hour=str(max(0, min(23, int(getattr(settings, 'ALERT_WEEKLY_TEST_HOUR', 9))))),
                         day_of_week=str(getattr(settings, 'ALERT_WEEKLY_TEST_DAY', 'mon')),
                     )[0],
+                    # Monthly report: 1st of the month, MONTHLY_REPORT_HOUR from .env.
+                    # Covers the PREVIOUS calendar month, so it must not run before
+                    # that month has ended — day_of_month='1' guarantees that.
+                    "monthly_report_1st": CrontabSchedule.objects.get_or_create(
+                        minute='0',
+                        hour=str(max(0, min(23, int(getattr(settings, 'MONTHLY_REPORT_HOUR', 7))))),
+                        day_of_month='1',
+                    )[0],
                 }
 
                 tasks = [
@@ -227,6 +235,14 @@ class VehiclelistingConfig(AppConfig):
                         "task": "team_alerts.alerting.weekly_alert_test_email",
                         # "[TEST]" email to ADMIN_ONLY and ADMIN_AND_TEAM once a week to prove alerts deliver.
                         "crontab": crontab_map["weekly_alert_test"],
+                    },
+                    {
+                        "name": "monthly_report_of_relister",
+                        "task": "team_alerts.monthly_report.monthly_report_of_relister",
+                        # 1st of each month: one ADMIN_ONLY email covering the PREVIOUS
+                        # calendar month — listings, deliveries, Gumtree/Facebook stats,
+                        # failed checks and reliability, per dealer plus a total.
+                        "crontab": crontab_map["monthly_report_1st"],
                     },
                 ]
 

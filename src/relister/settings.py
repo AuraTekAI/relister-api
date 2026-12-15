@@ -597,6 +597,11 @@ RDS_MONITOR_INTERVAL_MINUTES = env.int('RDS_MONITOR_INTERVAL_MINUTES', default=3
 ALERT_WEEKLY_TEST_DAY = env('ALERT_WEEKLY_TEST_DAY', default='mon')   # cron day_of_week
 ALERT_WEEKLY_TEST_HOUR = env.int('ALERT_WEEKLY_TEST_HOUR', default=9)  # UTC
 
+# Monthly reliability report (Beat task monthly_report_of_relister): one
+# ADMIN_ONLY email on the 1st covering the PREVIOUS calendar month. Hour only —
+# the day is fixed to the 1st so the reported month is always complete.
+MONTHLY_REPORT_HOUR = env.int('MONTHLY_REPORT_HOUR', default=7)
+
 # ── Host-level server monitoring (team_alerts/host_monitor.py, via Beat) ──────
 # Disk + memory of the SERVER (not the container). All tunable from .env.
 # Alerts go to ADMIN_AND_TEAM through the central sender.
