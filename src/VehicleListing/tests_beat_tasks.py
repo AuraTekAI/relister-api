@@ -29,6 +29,7 @@ EXPECTED_TASKS = {
     'Daily_Listing_Comparison',
     'Daily_Stale_Dealer_Check',
     'Daily_Gumtree_Missing_Ads_Check',
+    'monthly_report_of_relister',
 }
 
 
