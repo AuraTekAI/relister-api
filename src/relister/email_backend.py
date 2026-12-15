@@ -97,7 +97,18 @@ class FlashpostEmailBackend(BaseEmailBackend):
             'to': list(email_message.to),
             'subject': email_message.subject,
         }
-        if is_html:
+        # EmailMultiAlternatives puts the HTML part in `alternatives`, NOT in
+        # `body`, and leaves content_subtype as 'plain'. Without this branch the
+        # HTML was dropped and the recipient saw the plain-text version only.
+        html_alternative = next(
+            (content for content, mimetype in getattr(email_message, 'alternatives', None) or []
+             if mimetype == 'text/html'),
+            None,
+        )
+        if html_alternative and not is_html:
+            payload['html_body'] = html_alternative
+            payload['text_body'] = body or _strip_html(html_alternative)
+        elif is_html:
             payload['html_body'] = body
             payload['text_body'] = _strip_html(body)
         else:
