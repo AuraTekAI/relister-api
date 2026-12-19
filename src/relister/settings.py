@@ -672,11 +672,11 @@ GUMTREE_DROP_ALERT_RATIO = env.float('GUMTREE_DROP_ALERT_RATIO', default=0.5)
 # attempt plus both retries below, so the email means "failed after all retries".
 GUMTREE_FETCH_FAIL_ALERT_AFTER = env.int('GUMTREE_FETCH_FAIL_ALERT_AFTER', default=3)
 # ── Scheduled Gumtree check (VehicleListing/tasks.py) ────────────────────────
-# Hours (comma-separated, in the Beat schedule's timezone — Australia/Perth)
-# the Check_Gumtree_Profile_Re-Listings task runs. 3 and 8 cover the morning;
-# 13 (1 pm Perth = 4 pm Sydney) catches cars listed during the business day
-# while dealers still have working hours left to publish them.
-GUMTREE_CHECK_HOURS_UTC = env('GUMTREE_CHECK_HOURS_UTC', default='3,8,13')
+# Hours (comma-separated) the Check_Gumtree_Profile_Re-Listings task runs:
+# 3 and 8 = 11 am and 4 pm Perth, the two checks the client has approved.
+# A third check at 13 (9 pm Perth) ran from 7 Dec 2026 and was removed on
+# 19 Dec 2026 at the client's request.
+GUMTREE_CHECK_HOURS_UTC = env('GUMTREE_CHECK_HOURS_UTC', default='3,8')
 # Dealers are spread over about this many minutes with random gaps instead of
 # being hit back-to-back (fewer Gumtree/ZenRows rejections). 0 = old 1–3 s gaps.
 GUMTREE_CHECK_SPREAD_MINUTES = env.float('GUMTREE_CHECK_SPREAD_MINUTES', default=25)
