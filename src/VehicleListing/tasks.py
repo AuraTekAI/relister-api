@@ -440,6 +440,36 @@ image_logger = logging.getLogger('vehicle_image_pipeline')
 #
 #     logger.info("Completed all pending Facebook listings.")
 #
+def _on_custom_domain(user):
+    """True when this dealer has moved off Gumtree to a custom-domain feed
+    (Cars for Sale and the like).
+
+    Their Gumtree profile is dead, so checking it returns 0 ads three times a
+    day forever — burning ZenRows credit and leaving a trail of 'empty' runs
+    that look like a fault. The GumtreeProfileListing row is deliberately NOT
+    deleted: VehicleListing.gumtree_profile cascades, so deleting one dealer's
+    row destroys their whole Gumtree listing history and its images."""
+    return bool((getattr(user, 'custom_domain_url', '') or '').strip())
+
+
+def _gumtree_profiles_to_check():
+    """GumtreeProfileListing rows that should still be checked.
+
+    Filtered in the query (not skipped mid-loop) so the count fed to
+    _gumtree_gap_seconds() reflects the dealers actually being fetched —
+    otherwise the batch spreads itself over the wrong number and the gaps
+    are too short."""
+    profiles = list(GumtreeProfileListing.objects.select_related('user').all())
+    keep = [p for p in profiles if not _on_custom_domain(p.user)]
+    skipped = len(profiles) - len(keep)
+    if skipped:
+        logger.info(
+            f"Gumtree check: skipping {skipped} dealer(s) moved to a custom domain "
+            f"({', '.join(sorted(p.user.email for p in profiles if _on_custom_domain(p.user)))})"
+        )
+    return keep
+
+
 def _gumtree_gap_seconds(dealer_count):
     """Random gap between two dealers' Gumtree fetches so a batch is spread over
     about GUMTREE_CHECK_SPREAD_MINUTES (0.5×–1.5× the even share each), instead
@@ -496,7 +526,7 @@ def check_gumtree_profile_relisting_task(self):
     """Check gumtree profile relisting"""
     logger.info("Checking gumtree profile relisting")
     batch_started_at = timezone.now()  # GumtreeSyncRun rows from this batch are >= this
-    gumtree_profile_listings = list(GumtreeProfileListing.objects.all())
+    gumtree_profile_listings = _gumtree_profiles_to_check()
     if gumtree_profile_listings:
         for gumtree_profile_listing in gumtree_profile_listings:
             time.sleep(_gumtree_gap_seconds(len(gumtree_profile_listings)))
@@ -534,6 +564,11 @@ def retry_gumtree_profile_check(self, profile_id, attempt):
     if profile is None or not profile.user.is_approved:
         logger.warning(f"Gumtree retry {attempt}: profile {profile_id} gone or dealer not approved — skipped.")
         return {'profile_id': profile_id, 'attempt': attempt, 'status': 'skipped'}
+    # A retry queued before the dealer moved to a custom domain must not fire
+    # afterwards, or the schedule guard would be bypassed for up to ~2 hours.
+    if _on_custom_domain(profile.user):
+        logger.info(f"Gumtree retry {attempt}: {profile.user.email} moved to a custom domain — skipped.")
+        return {'profile_id': profile_id, 'attempt': attempt, 'status': 'skipped_custom_domain'}
     started = timezone.now()
     logger.info(f"Gumtree retry {attempt} for {profile.user.email}")
     result, message = get_gumtree_listings(profile.url, profile.user)

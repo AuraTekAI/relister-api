@@ -63,7 +63,7 @@ from datetime import timedelta
 
 from celery import shared_task
 from django.conf import settings
-from django.core.mail import EmailMessage
+from django.core.mail import EmailMessage, EmailMultiAlternatives
 from django.utils import timezone
 
 logger = logging.getLogger('relister_views')
@@ -123,9 +123,12 @@ def _ses_send(to, subject, body):
     return True
 
 
-def send_email(group, subject, body, transport='flashpost'):
+def send_email(group, subject, body, transport='flashpost', html_body=None):
     """Send one email. True ONLY when the provider accepted it. Never raises.
-    transport: 'flashpost' (default, the Django email backend) or 'ses'."""
+    transport: 'flashpost' (default, the Django email backend) or 'ses'.
+    html_body: optional HTML alternative — `body` stays the plain-text version
+    and is what a text-only client (and the SES fallback) shows. Alerts send
+    text only; the monthly report uses this for a formatted table layout."""
     to = recipients(group)
     if not to:
         logger.error(f"alerting: no valid recipients for group {group!r} — '{subject}' NOT sent.")
@@ -133,6 +136,10 @@ def send_email(group, subject, body, transport='flashpost'):
     try:
         if transport == 'ses':
             ok = _ses_send(to, subject, body)
+        elif html_body:
+            msg = EmailMultiAlternatives(subject=subject, body=body, from_email=settings.DEFAULT_FROM_EMAIL, to=to)
+            msg.attach_alternative(html_body, 'text/html')
+            ok = msg.send(fail_silently=False) == 1
         else:
             ok = EmailMessage(subject=subject, body=body, from_email=settings.DEFAULT_FROM_EMAIL, to=to).send(fail_silently=False) == 1
     except Exception as exc:
